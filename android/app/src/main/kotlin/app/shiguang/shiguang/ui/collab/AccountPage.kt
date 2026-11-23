@@ -30,7 +30,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TopAppBar
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -80,7 +80,6 @@ fun AccountPage(modifier: Modifier = Modifier) {
         modifier = modifier,
         snackbarHostState = snackbarHostState,
         snackbarHost = { ShiguangSnackbarHost(snackbarHostState) },
-        topBar = { TopAppBar(title = { Text("协同账号") }) },
     ) { padding ->
         when (status) {
             AccountStatus.UNKNOWN -> {

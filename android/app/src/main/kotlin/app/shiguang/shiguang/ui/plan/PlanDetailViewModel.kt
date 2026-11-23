@@ -208,6 +208,19 @@ class PlanDetailViewModel(
         return ScheduleDay.scheduleDayOf(time.now(), wake)
     }
 
+    /**
+     * 顶栏「排期」请求事件（C 方案顶栏上提 2026-11-24 拍板：壳层顶栏恒驻后
+     * 「排期」入口移至壳层，picker 弹窗状态仍留页侧——壳层经 [requestSchedulePick]
+     * 请求，页侧 collect [scheduleRequests] 后打开日期/时间双 picker 链）。
+     */
+    private val _scheduleRequests = MutableSharedFlow<LocalDate>(extraBufferCapacity = 1)
+    val scheduleRequests: SharedFlow<LocalDate> = _scheduleRequests
+
+    /** 壳层顶栏「排期」入口：发默认日（作息日口径），页侧据此开 picker。 */
+    fun requestSchedulePick() {
+        viewModelScope.launch { _scheduleRequests.tryEmit(scheduleDefaultDay()) }
+    }
+
     private fun launchCommand(failMs: Long, block: suspend () -> Unit) = viewModelScope.launch {
         try {
             withContext(DbWriteQueue.dispatcher) { block() }

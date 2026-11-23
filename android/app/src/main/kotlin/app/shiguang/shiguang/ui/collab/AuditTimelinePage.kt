@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.NoteAdd
+
 import androidx.compose.material.icons.outlined.AddCircle
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -46,7 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -95,19 +95,16 @@ fun AuditTimelinePage(
     }
     LaunchedEffect(Unit) { vm.load() }
     var noteSheetOpen by rememberSaveable { mutableStateOf(false) }
+    // 顶栏「步骤便签」请求（C 方案 2026-11-24 拍板：note_add 入口移至壳层恒驻顶栏，
+    // sheet 展开状态仍留页侧——壳层 actions 经 vm.requestNoteSheet 唤起）
+    LaunchedEffect(vm) {
+        vm.noteRequests.collect { noteSheetOpen = true }
+    }
 
     ShiguangScaffold(
         modifier = modifier,
         snackbarHostState = snackbarHostState,
         snackbarHost = { ShiguangSnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text("时间轴") },
-                actions = {
-                    IconButtonHost(onClick = { noteSheetOpen = true })
-                },
-            )
-        },
     ) { padding ->
         if (s.loading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { Text("加载中…") }
@@ -144,13 +141,6 @@ fun AuditTimelinePage(
 }
 
 /** AppBar 便签钮（note_add 图标 tooltip「步骤便签」——48dp 触控面由 IconButton 内建）。 */
-@Composable
-private fun IconButtonHost(onClick: () -> Unit) {
-    androidx.compose.material3.IconButton(onClick = onClick) {
-        Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = "步骤便签")
-    }
-}
-
 /** 空态（§B：timeline 主图标+标题+说明）。 */
 @Composable
 private fun EmptyTimeline(padding: PaddingValues) {

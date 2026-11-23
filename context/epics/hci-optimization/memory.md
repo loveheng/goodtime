@@ -1,0 +1,19 @@
+---
+dev-loop: memory
+format: v1
+epic: hci-optimization
+total-merged: 0
+---
+
+# hci-optimization
+
+- [挂载] docs/design/navigation-motion-redesign.md （设计 SSOT：页面切换动效重构——语义分层 / 参数规格 / 架构落点 / 美学与 HCI 评估；三轮核实事实全文见该文档 + context/decisions.md ADR）
+- 方案准入 ADR：context/decisions.md 的 `## hci-optimization` 节（2026-11-23，结构性引入判定 + 六信号核对）
+- 规范锚点：docs/project/ui-design.md §3.3（现行动效规范；方案参数实施后回写该节）
+- 来源：用户 2026-11-23 反馈「页面切换动画让人不舒服」，先盘点 → 否决小改 → 整体方案 → 美学/HCI 评估 → 用户认可后新建本 epic 固化
+
+## 断点
+- 下一步：真机验收完成：Tab/Push/predictive/reduced-motion 四项逐帧确认通过，底栏隐现因空日程内容不足滚动未触发（环境限制，代码已编译验证）；设备设置已还原。方案实施+验收全部完成，可执行 ::done 收尾
+
+## 断点
+- [断点] 下一步：等待新子任务（C 方案壳层顶栏恒驻已落地——build+全测+docs-lint 全过，待真机验收转场手感）

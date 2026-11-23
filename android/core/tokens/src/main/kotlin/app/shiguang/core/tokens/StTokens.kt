@@ -151,6 +151,9 @@ object StScale {
 
     /** 快记 FAB 净空：滚动体底部预留（FAB 56 + 上下边距 + 呼吸）。 */
     const val fabClearanceDp: Float = 88f
+
+    /** 壳层底部导航栏高（ui-design §3.1 2026-11-18 拍板：64dp 图标区+手势带内裁切，含 bottom inset 悬浮）。 */
+    const val navBarHeightDp: Float = 72f
 }
 
 /** 动效时长、曲线与弹簧物理参数（ui-design §3.3 全 app 仅三处微动效）。 */
@@ -190,6 +193,25 @@ object StMotion {
     const val fastOutSlowInY1: Float = 0f
     const val fastOutSlowInX2: Float = 0.2f
     const val fastOutSlowInY2: Float = 1f
+
+    /** emphasized-decelerate = Cubic(0.05, 0.7, 0.1, 1)（M3 长尾曲线，导航 Push/Pop 主选）。 */
+    const val emphasizedDecelerateX1: Float = 0.05f
+    const val emphasizedDecelerateY1: Float = 0.7f
+    const val emphasizedDecelerateX2: Float = 0.1f
+    const val emphasizedDecelerateY2: Float = 1f
+
+    /** 导航语义分层时长/位移（hci-optimization，ui-design §3.3；设计 SSOT=navigation-motion-redesign.md）。 */
+    const val navTabFadeMs: Int = 120
+    const val navPushMs: Int = 220
+    const val navPushSlideFraction: Float = 0.3f
+    const val navChromeShiftDp: Float = 12f
+    const val navChromeScaleInitial: Float = 0.96f
+    const val navTitleFadeMs: Int = 150
+    /** predictive back 手势返回收尾时长（覆盖式零 alpha：不透明短距位移，不叠加二次位移）。 */
+    const val navPredictiveSettleMs: Int = 110
+    const val navPredictiveSlideFraction: Float = 0.18f
+    /** Push 时旧页原地微暗的目标 alpha（给前景滑入制造纵深，不参与位移）。 */
+    const val navOutgoingAlphaDim: Float = 0.85f
 }
 
 /** 手势物理约束（ui-design §3.4 拍板）。 */

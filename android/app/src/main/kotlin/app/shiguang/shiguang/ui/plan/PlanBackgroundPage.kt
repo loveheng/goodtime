@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -34,7 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +75,6 @@ import java.time.ZoneOffset
 @Composable
 fun PlanBackgroundPage(
     vm: PlanBackgroundViewModel,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ui by vm.uiState.collectAsState()
@@ -108,16 +106,6 @@ fun PlanBackgroundPage(
             ShiguangSnackbarHost(
                 snackbarHostState,
                 containerColorOverride = if (errorToast) MaterialTheme.colorScheme.error else null,
-            )
-        },
-        topBar = {
-            TopAppBar(
-                title = { Text("背景") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
             )
         },
     ) { padding ->

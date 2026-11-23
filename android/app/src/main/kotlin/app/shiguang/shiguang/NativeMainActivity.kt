@@ -8,11 +8,19 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.core.view.WindowCompat
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.shiguang.core.model.SettingsKeys
 import app.shiguang.shiguang.ui.gate.AppGate
+import app.shiguang.shiguang.ui.settings.SettingsViewModel
 import app.shiguang.shiguang.ui.shell.ShiguangAppShell
 import app.shiguang.shiguang.ui.theme.ShiguangTheme
+import app.shiguang.shiguang.ui.theme.ShiguangThemeMode
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * P5 主入口（双轨灰度切流，D14 裁决的「P5 切包时并入/替换主入口」落地）：
@@ -45,7 +53,18 @@ open class NativeMainActivity : ComponentActivity() {
         // Day-2 全屏修正：根级 fillMaxSize——AppGate 根 Column 无 fillMaxSize 时
         // M3 Scaffold 不满窗，系统栏区露出黑底窗口背景（用户报「小一圈/大外边界」）
         setContent {
-            ShiguangTheme {
+            // 外观三档（theme_mode uiOnly）：根级观测设置并传入——此前裸调恒
+            // FOLLOW_SYSTEM，设置页写库正常但外观永不生效（用户报 2026-11-23）。
+            val settingsVm: SettingsViewModel = viewModel(factory = SettingsViewModel.factory)
+            val settingsUi by settingsVm.uiState.collectAsState()
+            val themeMode = when (
+                (settingsUi.settings?.get(SettingsKeys.THEME_MODE) as? JsonPrimitive)?.contentOrNull
+            ) {
+                "light" -> ShiguangThemeMode.LIGHT
+                "dark" -> ShiguangThemeMode.DARK
+                else -> ShiguangThemeMode.FOLLOW_SYSTEM
+            }
+            ShiguangTheme(themeMode = themeMode) {
                 Box(Modifier.fillMaxSize()) {
                     AppGate(shell = { ShiguangAppShell() })
                 }

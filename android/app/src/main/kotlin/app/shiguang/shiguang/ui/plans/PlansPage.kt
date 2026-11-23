@@ -95,17 +95,17 @@ fun PlansPage(
     val view = ui.view
     when {
         ui.loading -> Column(
-            modifier.fillMaxSize(),
+            modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(1f))
             androidx.compose.material3.CircularProgressIndicator()
             Spacer(Modifier.weight(1f))
         }
-        view == null -> Box(modifier.fillMaxSize())
+        view == null -> Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         // 空池态（§B：四分区全空；搜索非空走无命中态——出口隐藏）
         view.isEmpty && query.isEmpty() -> Column(
-            modifier.fillMaxSize(),
+            modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(1f))
@@ -127,7 +127,7 @@ fun PlansPage(
             val noHit = searching && today.isEmpty() && inProgress.isEmpty() &&
                 waiting.isEmpty() && archived.isEmpty()
             if (noHit) {
-                Column(modifier.fillMaxSize()) {
+                Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     SearchBar(vm = vm, query = query)
                     Spacer(Modifier.weight(1f))
                     Text(

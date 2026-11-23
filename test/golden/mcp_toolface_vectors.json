@@ -224,6 +224,7 @@
           "identity_prompt": null,
           "exceptions": [],
           "theme_mode": "system",
+          "nav_auto_hide": "false",
           "today": "date",
           "fixed_slots": [
             {

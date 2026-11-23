@@ -30,7 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -89,8 +89,7 @@ fun ScanPage(
         }
     }
 
-    Column(modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("扫一扫建联") })
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(Modifier.fillMaxSize().weight(1f)) {
             when (s.permissionGranted) {
                 null, false -> PermissionArea(onRequest = { launcher.launch(Manifest.permission.CAMERA) })

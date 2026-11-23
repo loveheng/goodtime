@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-18
+updated: 2026-11-23
 ---
 
 # 拾光 UI 设计规范 · 心理层日程台账风格
@@ -79,18 +79,20 @@ updated: 2026-11-18
 
 页面内容（时间轴/周/月网格/清单列表，Z=0）→ 快记 FAB（Z=20）→ 全局动作/块浮层 sheet（Z=30）→ 快记抽屉（Z=40，键盘吸附）。分级确认卡为 Column **内联件**（非浮层），不参与 z 竞争；FAB 与滚动内容底部重叠区以**滚动净空**化解（`tokens.fabClearanceDp=88dp`，末尾内容可滚出 FAB 覆盖区）；模态 sheet 与快记抽屉走独立路由天然在上。§3.1 钳制块「时间轴内 z 最高」为时间轴局部规则，与此并存。
 
-### 3.3 动效（全 app 仅三处，其余零动画）
+### 3.3 动效（全 app 三处微动效 + 导航过渡，其余零动画）
 
 | 动效 | 规格 |
 |---|---|
 | 长按坍缩 | 300ms ease-out（块高收缩至 5min 等比，剩余释放为补给带） |
 | 右滑融化 | 400ms（不透明度+上移消散，**绝不显红**） |
 | 安全线点亮 | spring 单次，阻尼 **0.75** / 刚度 **400**，**名义感知时长 ≈250ms**——spring 无固定时长（时长由物理参数决定），250ms 是感知窗口径，不是传给动画 API 的时长参数 |
-| 导航过渡（2026-11-18 新增档，用户拍板「跳转不自然」） | 220ms ease-out 交叉淡入淡出：页面进出/子路由推入返回统一用此档；壳层大标题随子路由进出做淡出+垂直收展 |
+| 导航过渡（2026-11-23 语义分层重构定稿，hci-optimization epic；设计 SSOT=docs/design/navigation-motion-redesign.md） | 按导航语义分三档，**位移恒由 target 页执行**（顺应 Compose NavHost「进入页恒在顶层」渲染序，不设 zIndex）：①**Tab 平级切**=120ms Crossfade（新页 fadeIn + 旧页同步 fadeOut），零位移 ②**子页 Push**=220ms、新页（target）自右滑入约 30% 屏宽 + fadeIn、旧页原地微暗淡出；**Pop**=上一页（target）自左滑入覆盖当前页、当前页原地淡出 ③**浮层 Overlay**=系统内建不自定义。曲线 `emphasizedDecelerate = Cubic(0.05,0.7,0.1,1)`（备选 `fastOutSlowIn=Cubic(0.4,0,0.2,1)` 真机 A/B 后定稿）。**系统手势返回**走独立 `predictivePopExitTransition`，2026-11-23 拍板定版为**覆盖式零 alpha**：目标页（NavHost 内恒在上层）不透明自左滑入 15–20% 屏宽覆盖静止原页，全程零 alpha 动画（上层 fadeIn 必透底、下层 fadeOut 必透背景，Seekable 中间态为驻留态故任何一帧透明均脏）；带 `swipeEdge`、**禁 delayMillis**，收尾 100–120ms。Crossfade 仅限内容等价的 Tab 平级切换，禁用于一切层级返回）。chrome：大标题纯 fade 150ms 无收展（维持 2026-11-23 拍板）、底栏 fade+12dp+`scaleIn(0.96)` 底部 origin。**无障碍**：时长维度由 Compose `MotionDurationScale` 自动跟随系统缩放（关时首帧 snap，禁自写监听）；形态维度由 `LocalReducedMotion` flag 去位移/缩放保淡变。 |
 
-曲线与弹簧物理参数的单一事实源 = `tokens.dart` `StMotion`（`easeOutX1..easeOutY2` / `easeInOutX1..easeInOutY2` / `fastOutSlowInX1..fastOutSlowInY2` / `springDampingRatio` / `springStiffness`），Kotlin 侧逐字翻译为 `CubicBezierEasing` / `Spring`；**严禁实现时现推参数，或以「原生手感更佳」覆盖**（native-migration §9.1.2 禁止项）。
+曲线与弹簧物理参数的单一事实源 = `StMotion`（`easeOutX1..easeOutY2` / `easeInOutX1..easeInOutY2` / `fastOutSlowInX1..fastOutSlowInY2` / `emphasizedDecelerateX1..Y2` / `springDampingRatio` / `springStiffness` / `navTabFadeMs` 等导航时长），Kotlin 侧逐字翻译为 `CubicBezierEasing` / `Spring`；**严禁实现时现推参数，或以「原生手感更佳」覆盖**（native-migration §9.1.2 禁止项）。
 
 手势期间用 transform 不重排，守 60fps；禁整页 setState 驱动的动画。
+
+> 历史勘误：旧导航档「零透明防残留」的归因已证伪（残留真实根因为子路由未归族，devlog 2026-11-18 已修），据此解除「零淡入」禁令。完整根因诊断、三轮机制核实（zIndex 不可用、predictive 独立分支、MotionDurationScale 自动 snap）与十一处收敛清单见 [navigation-motion-redesign.md](../design/navigation-motion-redesign.md)。
 
 ### 3.4 手势与绘制的物理约束
 

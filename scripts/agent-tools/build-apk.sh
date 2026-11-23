@@ -75,6 +75,9 @@ done
 
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
+# aapt 探测（产物校验用）：取 build-tools 最高版本 aapt2；缺失时降级为占位（BADGE 空、校验不中断）
+AAPT="$(ls -1 "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)"
+[ -z "$AAPT" ] && AAPT="aapt2"
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO_ROOT"
@@ -143,7 +146,7 @@ i=$((i+1))
 
 echo "[$i/$total] $BUILD_CMD（日志: $LOG）"
 mkdir -p build
-if ! $BUILD_CMD > "$LOG" 2>&1; then
+if ! (cd android && $BUILD_CMD) > "$LOG" 2>&1; then
   tail -25 "$LOG"
   echo "FAIL: 构建失败，完整日志在 $LOG"
   fail_remedy "$(tail -25 "$LOG")"

@@ -199,4 +199,29 @@ last-merge: none
 - 「禁飞区」比「禁止清单」更贴切：前者说的是**重构的合法边界**（不是「AI 不许做」，而是「这个项目在迁移期不许动」），后者是给 AI 的行为约束。两者都必要，但前者是对人的承诺——一旦写进文档，未来任何一次「顺手优化」的冲动都要先撞上这张表。
 - 成本连续五轮上修后本轮归零，是健康信号：文档已从「补需求」转入「收边界」。下一轮不该再有新增条款，应该转入**执行**——否则继续评审只是在给同一份文档加注释。
 
-## misc
+## hci-optimization
+
+### [2026-11-23] 页面切换动效重构：整屏滑动改为语义分层（src: 用户）
+
+**场景/痛点**：用户反馈「页面切换动画很不舒服」。盘点确认全项目页面级动画仅 NavHost 四向转场（220ms ease-out，新页整屏 100% 宽 + 旧页 25% 视差，零淡入）与底栏隐现两类。根因不是参数写错，而是一套「整屏水平推动」被同时用于三种导航语义——平级 Tab 误用层级空间语义、push/pop 方向随栈历史摇摆、视差双重运动 + easeOut 尾部急停。现行规范「零透明防残留」的归因已被证伪（真实根因=子路由未归族，devlog 2026-11-18 已修）。用户明确否决参数小改，要求整体方案。
+
+**可选方案**：
+
+- 仅调小 navTransitionMs / 视差比例 → **否决**：命中方案准入六信号 #2「同样处理要在第 2 个调用点再写」与 #4「需改公共接口签名」，是隐形补丁；用户已明示不要小改。
+- 全部导航改纯 fadeThrough → **否决**：约 300ms 仪式感对高频 Tab 切换是累积效率税（美学/HCI 评估第 3 维）。
+- **语义分层（采纳）**：Tab 平级切 = 120–150ms 淡入零位移；子页 Push/Pop = 220ms fastOutSlowIn + 约 30% 位移只给新页；Overlay 保持系统内建。配套 chrome 纯 fade 编排、无障碍系统缩放降级、语义层纯函数 + JVM 测试矩阵。
+
+**最终决定**：采纳语义分层整体方案，新建 hci-optimization epic 承载。设计 SSOT=`docs/design/navigation-motion-redesign.md`，参数经拍板后回写 ui-design §3.3 与 StMotion。实施顺序：规范先行 → 令牌 + 对拍测试 → 语义层纯函数 + 测试矩阵 → NavHost/navigateTab 接线 → Shell chrome 编排 + 降级 → build-apk + 全绿 + docs-lint + 真机验收（返回手势专测）。六条否决信号逐条核对后判定为**结构性引入 S2**，非补丁；模式=Solidify（全量测试 + 边界断言）。**收敛条件**：方案落地即本决策固化；真机验收若发现 fadeThrough 空帧露底不可接受（预期同色背景不可见），该子项单独回炉重评，不影响其余语义分层结论。
+
+**AI 洞察**：
+
+- 最大收益不在「换了哪种动画」，而在纠正被证伪的归因——「半透明致残留」把一条已经修好的路由 bug 错误地焊死成全局动效禁令，用户多年的「不舒服」由此而来。**先验证约束的成因，再谈遵守约束**。
+- 「一致性」的误用是本次核心认知陷阱：Tab 零位移与子页有位移看似不一致，实为语义一致（相同语义行为一致 ≠ 所有动画长得一样）。一刀切的统一反而传递错误空间信号。
+- 美学评估里唯一被推翻的是「仪式感」——高频操作（Tab 切换）的效率累积成本会盖过单次动效的美感，这是纯视觉评审看不见、必须靠 HCI 频率视角才能抓到的维度。
+- 把动效决策抽成纯函数（resolve(from,to,isPop)）的价值超出本次重构：它让「手感」从散落 lambda 变成一张可单测的决策表，以后调参只改一处——这是从「调动画」升级到「管动画」。
+
+#### 补充核实轮（2026-11-23，Compose 底层机制）
+用户二次评估提出三处技术隐患，查官方文档 + 2.10 源码级实践 + Accompanist 历史 bug 逐条核实后，确认成立的修正已回写设计文档：**① z-index 断言部分纠错**——用户称「退出页默认在上」，实为 `AnimatedContent` 默认 `targetContentZIndex=0f` 时进入页（target）在上，Push 正常而 Pop 错层（上一页作为 target 盖住当前页），故显式 zIndex 主要为 Pop 服务；**② Tab 放弃 fadeThrough 改 120ms Crossfade**——短时拆分会闪屏、旧页不淡出会盖住新页；**③ Predictive Back 比预期严重**——2.10 手势返回走 `inPredictiveBack` 分支调用 `predictivePopExitTransition`，页面级 `popExitTransition` 根本不生效、默认 `scaleOut(0.7)` 无 fade，且 predictive 转场只能在 NavHost 级配（destination 级 internal 未开放），故语义层加 `isPredictiveBack` 维度、宿主级分派；另曲线 `emphasizedDecelerate(0.05,0.7,0.1,1)` 数值核实正确纳入 A/B，无障碍缩放关时严格 0ms 瞬切（原「≤80ms 淡入」违反契约）。六信号仍判结构性引入 S2，收敛条件不变。教训：**「两个动画叠加」的直觉描述不等于真实机制**——核实必须下到库版本的源码分支，否则修正会打错靶（z-index 该管 Pop 而非 Push）。
+
+#### 二次补充核实轮（2026-11-23，API 落地防坑）
+用户第三轮提出三处 API 落地细节，核实后一真一假一推翻自身：**① 推翻第二轮「显式 zIndex」设想**——navigation-compose 2.10 的 NavHost 公开 API 无 zIndex 参数（`ContentTransform.targetContentZIndex` 被内部写死 0f、`EnterTransition`/`ExitTransition` 不带 zIndex），强改只能给 composable 根节点挂动态 `Modifier.zIndex` 但有 saveState/多栈竞态；采纳用户「动效配合法」——位移恒由 target 页执行（Push 新页自右 / Pop 上一页自左），顺应「进入页恒在顶层」渲染序，即 M3 `SharedAxisX` 标准做法。**② Predictive 作用域成立**——`predictivePopExitTransition` 接收者是 `AnimatedContentTransitionScope<NavBackStackEntry>` 带 `swipeEdge`，`initialState.destination` 取 from；Seekable 按手势 progress 驱动，故严禁 `delayMillis`（10% 不动→30% 跳变）。**③ 无障碍 ContentObserver 方案被否**——Compose 动画经 `MotionDurationScale` 已实时跟随 `ANIMATOR_DURATION_SCALE`，缩放到 0 时 Animatable/AnimatedVisibility/Transition 首帧自动 snap，系统缩放机制已覆盖时长维度，自写监听属重复实现且无法覆盖 fling；但 reduced motion 的**形态维度**（去位移/缩放、保淡变）需独立 `LocalReducedMotion` flag。收敛条件不变，六信号仍 S2。教训：**每轮「更深的机制」都可能推翻上一轮结论**——第二轮说「zIndex 该管 Pop」尚停在概念层，第三轮落到 API 可用性才发现压根没这个参数；方案锁版前必须过一遍「我要调的 API 到底存不存在」。

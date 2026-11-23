@@ -37,7 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
-import androidx.compose.material3.TopAppBar
+
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -100,7 +100,6 @@ fun ComposeBundlePage(
         modifier = modifier,
         snackbarHostState = snackbarHostState,
         snackbarHost = { ShiguangSnackbarHost(snackbarHostState) },
-        topBar = { TopAppBar(title = { Text("发起协同") }) },
     ) { padding ->
         if (s.loading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {

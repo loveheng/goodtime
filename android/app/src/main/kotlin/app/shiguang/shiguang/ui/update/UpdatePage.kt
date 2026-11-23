@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
@@ -28,7 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -53,7 +52,6 @@ import app.shiguang.shiguang.ui.component.showShiguangSnackbar
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdatePage(
-    onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val vm: UpdateViewModel = viewModel(factory = UpdateViewModel.factory)
@@ -79,16 +77,6 @@ fun UpdatePage(
             ShiguangSnackbarHost(
                 snackbarHostState,
                 containerColorOverride = if (errorToast) MaterialTheme.colorScheme.error else null,
-            )
-        },
-        topBar = {
-            TopAppBar(
-                title = { Text("更新") },
-                navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Filled.Close, contentDescription = "关闭")
-                    }
-                },
             )
         },
         content = { padding ->

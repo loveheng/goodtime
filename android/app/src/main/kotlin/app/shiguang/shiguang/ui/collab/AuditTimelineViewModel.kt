@@ -50,6 +50,19 @@ class AuditTimelineViewModel(
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events
 
+    /**
+     * 顶栏「步骤便签」请求事件（C 方案顶栏上提 2026-11-24 拍板：壳层顶栏恒驻后
+     * note_add 入口移至壳层 actions，sheet 展开状态仍留页侧——壳层经
+     * [requestNoteSheet] 请求，页侧 collect [noteRequests] 后打开便签 sheet）。
+     */
+    private val _noteRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val noteRequests: SharedFlow<Unit> = _noteRequests
+
+    /** 壳层顶栏「步骤便签」入口：页侧据此开 sheet。 */
+    fun requestNoteSheet() {
+        _noteRequests.tryEmit(Unit)
+    }
+
     /** 装载（IO）：事件权威序+步骤投影+本机身份。 */
     fun load() {
         viewModelScope.launch {

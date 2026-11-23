@@ -1,6 +1,7 @@
 package app.shiguang.shiguang.ui.schedule
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,7 +76,7 @@ fun SchedulePage(
     var viewMode by rememberSaveable { mutableStateOf("day") } // §A 三段视图态（丢失点 #9）
     val anchor = ScheduleDay.tryParseIsoDate(selectedIso)
 
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // §A 顶行：三段切换（左段 Expanded）+协同日程入口（图标钮 tooltip「协同日程」）
         Row(
             Modifier.padding(start = StScale.insetLg.dp, end = StScale.insetLg.dp, top = StScale.insetSm.dp),
@@ -211,7 +212,7 @@ private fun DayView(
         }
     }
 
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // 当前/下一个 glance（§3 派生；仅今日，Dart _DayView 纵向序镜像）
         val dTop = ui.data
         if (dTop?.isToday == true) {

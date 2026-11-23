@@ -16,9 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material3.Button
@@ -36,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -45,7 +42,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,7 +58,6 @@ import app.shiguang.shiguang.ui.component.ShiguangSnackbarDuration
 import app.shiguang.shiguang.ui.component.showShiguangSnackbar
 import app.shiguang.shiguang.ui.nav.ShiguangRoute
 import app.shiguang.shiguang.ui.theme.LocalStColors
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -78,7 +73,6 @@ import java.time.ZoneOffset
 @Composable
 fun PlanDetailPage(
     vm: PlanDetailViewModel,
-    onBack: () -> Unit,
     onOpenBackground: () -> Unit,
     onOpenFacts: () -> Unit,
     modifier: Modifier = Modifier,
@@ -87,7 +81,6 @@ fun PlanDetailPage(
     val palette = LocalStColors.current
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     var errorToast by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     // 排期双 picker 链（§D：日期→时间，取消任一步中止）
     var pickingDate by remember { mutableStateOf<LocalDate?>(null) }
     var pickingTime by remember { mutableStateOf<LocalDate?>(null) }
@@ -102,6 +95,11 @@ fun PlanDetailPage(
             snackbarHostState.showShiguangSnackbar(e.message, ShiguangSnackbarDuration.fromMs(e.durationMs))
         }
     }
+    // 顶栏「排期」请求（C 方案 2026-11-24 拍板：排期入口移至壳层恒驻顶栏，
+    // picker 弹窗状态仍留页侧——壳层 actions 经 vm.requestSchedulePick 唤起）
+    LaunchedEffect(vm) {
+        vm.scheduleRequests.collect { pickingDate = it }
+    }
 
     ShiguangScaffold(
         modifier = modifier,
@@ -110,25 +108,6 @@ fun PlanDetailPage(
             ShiguangSnackbarHost(
                 snackbarHostState,
                 containerColorOverride = if (errorToast) MaterialTheme.colorScheme.error else null,
-            )
-        },
-        topBar = {
-            TopAppBar(
-                title = { Text(if (s.editing) "编辑计划" else "计划详情") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                actions = {
-                    TextButton(onClick = { scope.launch { pickingDate = vm.scheduleDefaultDay() } }, enabled = s.plan != null) {
-                        Icon(Icons.Outlined.EventAvailable, contentDescription = null, modifier = Modifier.size(StUi.iconSmDp.dp))
-                        Text("排期")
-                    }
-                    TextButton(onClick = { vm.toggleEditing() }, enabled = s.plan != null) {
-                        Text(if (s.editing) "完成" else "编辑")
-                    }
-                },
             )
         },
     ) { padding ->

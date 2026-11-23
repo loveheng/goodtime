@@ -24,7 +24,7 @@ import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.PeopleOutline
+
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,7 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -115,16 +115,6 @@ fun MemberCalendarPage(
         modifier = modifier,
         snackbarHostState = snackbarHostState,
         snackbarHost = { ShiguangSnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text("协同日程") },
-                actions = {
-                    IconButton(onClick = onOpenFriends) {
-                        Icon(Icons.Outlined.PeopleOutline, contentDescription = "好友")
-                    }
-                },
-            )
-        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { scope.launch { if (vm.loadComposeGate()) onOpenCompose() } },

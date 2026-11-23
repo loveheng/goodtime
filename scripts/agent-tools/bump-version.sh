@@ -180,7 +180,8 @@ sed -E \
 
 VN_OK=$(grep -cE "^[[:space:]]*versionName[[:space:]]*=[[:space:]]*\"$NEW_VER\"" "$TMP" || true)
 VC_OK=$(grep -cE "^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*$NEW_BUILD" "$TMP" || true)
-if [ "$AFTER" != "$NEW_VER+$NEW_BUILD" ]; then  rm -f "$TMP"
+if [ "$VN_OK" -lt 1 ] || [ "$VC_OK" -lt 1 ]; then
+  rm -f "$TMP"
   echo "FAIL: 写入后复核不一致（期望 $NEW_VER / $NEW_BUILD），文件未改动"
   exit 2
 fi

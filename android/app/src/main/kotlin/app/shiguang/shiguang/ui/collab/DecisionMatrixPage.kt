@@ -38,7 +38,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TopAppBar
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -74,7 +74,6 @@ import app.shiguang.shiguang.ui.theme.LocalStColors
 fun DecisionMatrixPage(
     vm: DecisionMatrixViewModel,
     modifier: Modifier = Modifier,
-    onOpenCanvas: (() -> Unit)? = null,
 ) {
     val s by vm.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -87,17 +86,6 @@ fun DecisionMatrixPage(
         modifier = modifier,
         snackbarHostState = snackbarHostState,
         snackbarHost = { ShiguangSnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text("决策") },
-                // Day-2 F1（2026-11-17 用户裁决）：排期画板正式入口=决策矩阵页顶栏
-                actions = {
-                    if (onOpenCanvas != null) {
-                        TextButton(onClick = onOpenCanvas) { Text("画板") }
-                    }
-                },
-            )
-        },
     ) { padding ->
         val state = s.state
         if (s.loading || state == null) {

@@ -100,6 +100,21 @@ class StTokensValueTest {
         assertEquals(0f, StMotion.fastOutSlowInY1)
         assertEquals(0.2f, StMotion.fastOutSlowInX2)
         assertEquals(1f, StMotion.fastOutSlowInY2)
+        // 导航语义分层重构（hci-optimization，2026-11-23）：emphasizedDecelerate 控制点
+        assertEquals(0.05f, StMotion.emphasizedDecelerateX1)
+        assertEquals(0.7f, StMotion.emphasizedDecelerateY1)
+        assertEquals(0.1f, StMotion.emphasizedDecelerateX2)
+        assertEquals(1f, StMotion.emphasizedDecelerateY2)
+        // 导航时长/位移令牌
+        assertEquals(120, StMotion.navTabFadeMs)
+        assertEquals(220, StMotion.navPushMs)
+        assertEquals(0.3f, StMotion.navPushSlideFraction)
+        assertEquals(12f, StMotion.navChromeShiftDp)
+        assertEquals(110, StMotion.navPredictiveSettleMs)
+        assertEquals(0.96f, StMotion.navChromeScaleInitial)
+        assertEquals(150, StMotion.navTitleFadeMs)
+        assertEquals(0.18f, StMotion.navPredictiveSlideFraction)
+        assertEquals(0.85f, StMotion.navOutgoingAlphaDim)
     }
 
     @Test

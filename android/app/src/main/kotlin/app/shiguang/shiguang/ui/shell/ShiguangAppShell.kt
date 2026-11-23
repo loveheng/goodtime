@@ -2,29 +2,29 @@ package app.shiguang.shiguang.ui.shell
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemGestures
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import app.shiguang.core.tokens.StMotion
-import app.shiguang.shiguang.ui.theme.ShiguangMotion
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.PeopleOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -50,11 +50,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.TransformOrigin
+import kotlin.math.roundToInt
+import app.shiguang.core.tokens.StMotion
+import app.shiguang.shiguang.ui.theme.ShiguangMotion
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import androidx.compose.foundation.layout.size
 import app.shiguang.core.tokens.StScale
+import app.shiguang.core.tokens.StUi
+import app.shiguang.shiguang.ui.nav.ShellTopBarKind
+import app.shiguang.shiguang.ui.nav.ShellTopBarSpec
+import app.shiguang.shiguang.ui.nav.ShiguangTopBars
 import app.shiguang.shiguang.ShiguangApplication
 import app.shiguang.shiguang.ui.component.ShiguangScaffold
 import app.shiguang.shiguang.ui.component.ShiguangSnackbarHost
@@ -76,7 +90,6 @@ import app.shiguang.shiguang.ui.blocksheet.NewBlockSheet
 import app.shiguang.shiguang.ui.factsheet.FactMountSheet
 import app.shiguang.shiguang.ui.factsheet.FactSheetsViewModel
 import app.shiguang.shiguang.ui.factsheet.FactVoucherSheet
-import androidx.navigation.toRoute
 import app.shiguang.shiguang.ui.settings.ExceptionsSettingsPage
 import app.shiguang.shiguang.ui.settings.PrefsSettingsPage
 import app.shiguang.shiguang.ui.settings.RhythmSettingsPage
@@ -275,15 +288,6 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
         destRoute.startsWith(routePrefix + "PlanBackground") ||
         destRoute.startsWith(routePrefix + "PlanFacts")
     val isTodayFamily = isToday || destRoute.startsWith(routePrefix + "Collab")
-    val isSettingsMain = destRoute == routePrefix + "Settings"
-    // 主三 Tab 才显示壳层大标题与 Tab 级修饰；子路由（详情/编辑器族）自带标题栏
-    val isTopLevel = isTodayFamily && isToday || isPlansTab || isSettingsMain
-    val isTopLevelFamily = isTodayFamily || isPlans || isSettingsMain
-    val tabTitle = when {
-        isToday -> "日程"
-        isPlans -> "清单"
-        else -> "设置"
-    }
 
     ShiguangScaffold(
         modifier = modifier,
@@ -305,38 +309,40 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
             }
         },
         topBar = {
-            // 子路由（详情/编辑器族）自带标题栏，隐藏壳层大标题避免双标题堆叠；
-            // 进出走 §3.3 导航过渡档：淡出+垂直收展（220ms ease-out）
-            AnimatedVisibility(
-                visible = isTopLevel,
-                enter = fadeIn(tween(StMotion.navTransitionMs, easing = ShiguangMotion.easeOut)) +
-                    expandVertically(animationSpec = tween(StMotion.navTransitionMs, easing = ShiguangMotion.easeOut)),
-                exit = fadeOut(tween(StMotion.navTransitionMs, easing = ShiguangMotion.easeOut)) +
-                    shrinkVertically(animationSpec = tween(StMotion.navTransitionMs, easing = ShiguangMotion.easeOut)),
-            ) {
-                TopAppBar(
-                    title = { Text(tabTitle) },
-                    actions = {
-                        // 协同日程入口（ui-pages §9.1：日程 Tab 顶部「👥」图标钮——T4.9 接线）
-                        if (isToday) {
-                            IconButton(onClick = { nav.navigate(ShiguangRoute.CollabMemberCalendar) }) {
-                                Icon(Icons.Outlined.Groups, contentDescription = "协同日程")
-                            }
-                        }
-                    },
-                )
+            // C 方案（2026-11-24 拍板）：壳层顶栏恒驻——TopAppBar 高度恒定（M3 内置
+            // statusBars 避让），内容按路由键 AnimatedContent 纯 fade 150ms 切换
+            // （无收展/无位移，维持 2026-11-23「不做收缩/收展类退出动画」拍板）。
+            // Scaffold padding.top 全程恒定 → Tab↔子路由转场零布局瞬变，「切换在跳」
+            // 根因消除；子路由返回键统一壳层承载（原无返回键页一并补齐）。
+            val barFadeSpec = tween<Float>(StMotion.navTitleFadeMs, easing = ShiguangMotion.emphasizedDecelerate)
+            AnimatedContent(
+                // spec 与 entry 配对：转场淡出帧须按「旧态自己的 entry」解析动态状态
+                // （toRoute 必须与 spec 匹配；对新 entry 解析旧 spec 会 route 不匹配）
+                targetState = ShiguangTopBars.resolve(destRoute) to backStack,
+                transitionSpec = { fadeIn(barFadeSpec) togetherWith fadeOut(barFadeSpec) },
+                label = "shellTopBar",
+            ) { (spec, barEntry) ->
+                ShellTopAppBar(spec = spec, entry = barEntry, nav = nav)
             }
         },
         bottomBar = {
             // ui-design §3.1（2026-11-18 拍板）：64dp 仅图标（无标签，双层结构在 64dp 含手势带内裁切）
             // + 下滑隐藏/上滑重现（scroll-aware chrome，slide 动效）
+            val navBarShiftPx = with(LocalDensity.current) { StMotion.navChromeShiftDp.dp.toPx().roundToInt() }
+            val chromeSpec = tween<Float>(StMotion.navTabFadeMs, easing = ShiguangMotion.emphasizedDecelerate)
+            val chromeOffsetSpec = tween<IntOffset>(StMotion.navTabFadeMs, easing = ShiguangMotion.emphasizedDecelerate)
+            val navBarOrigin = TransformOrigin(0.5f, 1f)
             AnimatedVisibility(
                 visible = navBarVisible,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = fadeIn(chromeSpec) +
+                    slideInVertically(chromeOffsetSpec) { navBarShiftPx } +
+                    scaleIn(chromeSpec, initialScale = StMotion.navChromeScaleInitial, transformOrigin = navBarOrigin),
+                exit = fadeOut(chromeSpec) +
+                    slideOutVertically(chromeOffsetSpec) { navBarShiftPx } +
+                    scaleOut(chromeSpec, targetScale = StMotion.navChromeScaleInitial, transformOrigin = navBarOrigin),
             ) {
                 NavigationBar(
-                    modifier = Modifier.height(72.dp),
+                    modifier = Modifier.height(StScale.navBarHeightDp.dp),
                     // 内建 bottom inset（手势带 24dp）保留：图标+标签悬于其上，
                     // 与系统小横条不重叠（对齐云闪付同级高度）
                     containerColor = MaterialTheme.colorScheme.background,
@@ -415,6 +421,9 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
             // 丢失点 #8（Day-2 五轮修订）：手势带扣减已由 Scaffold bottomBar padding 承担，
             // 此处再叠 windowInsetsPadding 属重复扣减——内容区底界恒定、导航栏缩减全部
             // 无效（用户报「总高度一直没降」的真正根因）。横向保留区此前亦已撤销。
+            // C 方案（2026-11-24 拍板）：壳层顶栏恒驻 → Scaffold padding.top 恒含
+            // 状态栏+顶栏高度，2026-11-23 的条件 statusBars 避让随「顶栏条件显隐」
+            // 一并退役（该瞬变曾是转场「在跳」的第二根因）。
             Box(
                 Modifier
                     .padding(padding)
@@ -477,7 +486,7 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
                     composable<ShiguangRoute.RhythmSettings> { RhythmSettingsPage(vm = subpagesVm) }
                     composable<ShiguangRoute.ExceptionsSettings> { ExceptionsSettingsPage(vm = subpagesVm) }
                     composable<ShiguangRoute.PrefsSettings> { PrefsSettingsPage(vm = subpagesVm) }
-                    composable<ShiguangRoute.Update> { UpdatePage(onClose = { nav.popBackStack() }) }
+                    composable<ShiguangRoute.Update> { UpdatePage() }
                     composable<ShiguangRoute.McpDebug> { McpSettingsPage() }
                     // 协同账号页接装（T4.8——占位退役）
                     composable<ShiguangRoute.Account> { app.shiguang.shiguang.ui.collab.AccountPage() }
@@ -506,15 +515,7 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
                             key = "decision_matrix_${r.bundleId}",
                             factory = app.shiguang.shiguang.ui.collab.DecisionMatrixViewModel.factory(r.bundleId),
                         )
-                        app.shiguang.shiguang.ui.collab.DecisionMatrixPage(
-                            vm = vm,
-                            // Day-2 F1：排期画板正式入口（窗口 0,0=画板页按已载步骤自适配）
-                            onOpenCanvas = {
-                                nav.navigate(
-                                    app.shiguang.shiguang.ui.nav.ShiguangRoute.CollabCanvas(r.bundleId, 0L, 0L),
-                                )
-                            },
-                        )
+                        app.shiguang.shiguang.ui.collab.DecisionMatrixPage(vm = vm)
                     }
                     composable<ShiguangRoute.CollabComposeBundle> {
                         app.shiguang.shiguang.ui.collab.ComposeBundlePage(
@@ -554,7 +555,6 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
                         )
                         PlanDetailPage(
                             vm = vm,
-                            onBack = { nav.popBackStack() },
                             onOpenBackground = { nav.navigate(ShiguangRoute.PlanBackground(route.planId)) },
                             onOpenFacts = { nav.navigate(ShiguangRoute.PlanFacts(route.planId)) },
                         )
@@ -565,7 +565,7 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
                             key = "plan_background_${route.planId}",
                             factory = PlanBackgroundViewModel.factory(route.planId),
                         )
-                        PlanBackgroundPage(vm = vm, onBack = { nav.popBackStack() })
+                        PlanBackgroundPage(vm = vm)
                     }
                     composable<ShiguangRoute.PlanFacts> { entry ->
                         val route = entry.toRoute<ShiguangRoute.PlanFacts>()
@@ -573,7 +573,7 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
                             key = "plan_facts_${route.planId}",
                             factory = PlanFactsViewModel.factory(route.planId),
                         )
-                        PlanFactsPage(vm = vm, onBack = { nav.popBackStack() })
+                        PlanFactsPage(vm = vm)
                     }
                 }
                 quickNoteInitial?.let { draft ->
@@ -642,3 +642,111 @@ private data class NewBlockRequest(
     val slotStart: Int?,
     val past: Boolean,
 )
+
+/**
+ * 壳层恒驻顶栏内容分支（C 方案）：按 [ShellTopBarSpec.key] 渲染——主 Tab 大标题、
+ * 子路由返回键+标题+actions。PlanDetail/时间轴的动态状态经 viewModel(owner=entry)
+ * 与页内同 key 复用同一 VM 实例：actions 直调 VM，页侧经事件通道开 picker/sheet；
+ * 其余子路由静态映射自 [ShiguangTopBars]，返回键统一壳层承载。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShellTopAppBar(spec: ShellTopBarSpec, entry: NavBackStackEntry?, nav: NavHostController) {
+    when (spec.key) {
+        ShiguangTopBars.KEY_PLAN_DETAIL -> {
+            val r = entry?.toRoute<ShiguangRoute.PlanDetail>()
+            if (r != null && entry != null) {
+                val vm: PlanDetailViewModel = viewModel(
+                    viewModelStoreOwner = entry,
+                    key = "plan_detail_${r.planId}",
+                    factory = PlanDetailViewModel.factory(r.planId),
+                )
+                val s by vm.uiState.collectAsState()
+                TopAppBar(
+                    title = { Text(if (s.editing) "编辑计划" else "计划详情") },
+                    navigationIcon = { ShellTopBarBack(nav) },
+                    actions = {
+                        TextButton(onClick = { vm.requestSchedulePick() }, enabled = s.plan != null) {
+                            Icon(Icons.Outlined.EventAvailable, contentDescription = null, modifier = Modifier.size(StUi.iconSmDp.dp))
+                            Text("排期")
+                        }
+                        TextButton(onClick = { vm.toggleEditing() }, enabled = s.plan != null) {
+                            Text(if (s.editing) "完成" else "编辑")
+                        }
+                    },
+                )
+            }
+        }
+        ShiguangTopBars.KEY_COLLAB_TIMELINE -> {
+            val r = entry?.toRoute<ShiguangRoute.CollabAuditTimeline>()
+            if (r != null && entry != null) {
+                val vm: app.shiguang.shiguang.ui.collab.AuditTimelineViewModel = viewModel(
+                    viewModelStoreOwner = entry,
+                    key = "audit_timeline_${r.bundleId}",
+                    factory = app.shiguang.shiguang.ui.collab.AuditTimelineViewModel.factory(r.bundleId),
+                )
+                TopAppBar(
+                    title = { Text(spec.title) },
+                    navigationIcon = { ShellTopBarBack(nav) },
+                    actions = {
+                        IconButton(onClick = { vm.requestNoteSheet() }) {
+                            Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = "步骤便签")
+                        }
+                    },
+                )
+            }
+        }
+        ShiguangTopBars.KEY_COLLAB_DECISION -> {
+            val r = entry?.toRoute<ShiguangRoute.CollabDecisionMatrix>()
+            TopAppBar(
+                title = { Text(spec.title) },
+                navigationIcon = { ShellTopBarBack(nav) },
+                actions = {
+                    // Day-2 F1（2026-11-17 用户裁决）：排期画板正式入口=决策矩阵页顶栏
+                    if (r != null) {
+                        TextButton(onClick = { nav.navigate(ShiguangRoute.CollabCanvas(r.bundleId, 0L, 0L)) }) {
+                            Text("画板")
+                        }
+                    }
+                },
+            )
+        }
+        ShiguangTopBars.KEY_COLLAB_MEMBER_CALENDAR -> TopAppBar(
+            title = { Text(spec.title) },
+            navigationIcon = { ShellTopBarBack(nav) },
+            actions = {
+                IconButton(onClick = { nav.navigate(ShiguangRoute.CollabFriends) }) {
+                    Icon(Icons.Outlined.PeopleOutline, contentDescription = "好友")
+                }
+            },
+        )
+        else -> TopAppBar(
+            title = { Text(spec.title) },
+            navigationIcon = {
+                when (spec.kind) {
+                    ShellTopBarKind.BACK -> ShellTopBarBack(nav)
+                    ShellTopBarKind.CLOSE -> IconButton(onClick = { nav.popBackStack() }) {
+                        Icon(Icons.Filled.Close, contentDescription = "关闭")
+                    }
+                    ShellTopBarKind.TAB -> {}
+                }
+            },
+            actions = {
+                if (spec.key == ShiguangTopBars.KEY_TAB_TODAY) {
+                    // 协同日程入口（ui-pages §9.1：日程 Tab 顶部「👥」图标钮——T4.9 接线）
+                    IconButton(onClick = { nav.navigate(ShiguangRoute.CollabMemberCalendar) }) {
+                        Icon(Icons.Outlined.Groups, contentDescription = "协同日程")
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** 子路由返回键（C 方案：返回统一壳层承载，ArrowBack 语义一致）。 */
+@Composable
+private fun ShellTopBarBack(nav: NavHostController) {
+    IconButton(onClick = { nav.popBackStack() }) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+    }
+}

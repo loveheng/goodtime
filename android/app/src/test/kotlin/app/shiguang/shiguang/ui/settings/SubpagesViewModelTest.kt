@@ -9,6 +9,7 @@ import app.shiguang.core.model.TimeProvider
 import app.shiguang.core.model.TimeSignal
 import app.shiguang.core.model.parseExceptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -16,6 +17,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -67,13 +70,26 @@ class SubpagesViewModelTest {
 
     private suspend fun settle(timeoutMs: Long = 10_000, cond: suspend () -> Boolean) {
         val start = System.currentTimeMillis()
-        while (!cond()) {
+        while (!evalCond(cond)) {
             mainDispatcher.scheduler.advanceUntilIdle()
             if (System.currentTimeMillis() - start > timeoutMs) error("settle 超时")
             delay(20)
         }
         mainDispatcher.scheduler.advanceUntilIdle()
     }
+
+    /**
+     * 条件求值须带硬超时：cond 里的 repo.settingsGet 等是阻塞 JDBC 调用，直接在
+     * runBlocking 线程求值会与 IO 线程上持锁的写入互等（主线程卡住→超时检查执行不到
+     * →整仓测试挂死）。求值挪到 Dispatchers.IO 并限时，超时按「未满足」重试，
+     * 主线程得以后退让调度推进、打破死锁环。
+     */
+    private suspend fun evalCond(cond: suspend () -> Boolean): Boolean =
+        try {
+            withTimeout(200) { withContext(Dispatchers.IO) { cond() } }
+        } catch (_: TimeoutCancellationException) {
+            false
+        }
 
     @Test
     fun `fixed_slots 整单替换与删除`() = runBlocking {

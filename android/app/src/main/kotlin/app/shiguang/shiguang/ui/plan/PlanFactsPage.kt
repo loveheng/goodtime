@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Hotel
@@ -34,7 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -70,7 +69,6 @@ import app.shiguang.shiguang.ui.theme.LocalStColors
 @Composable
 fun PlanFactsPage(
     vm: PlanFactsViewModel,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ui by vm.uiState.collectAsState()
@@ -100,16 +98,6 @@ fun PlanFactsPage(
             ShiguangSnackbarHost(
                 snackbarHostState,
                 containerColorOverride = if (errorToast) MaterialTheme.colorScheme.error else null,
-            )
-        },
-        topBar = {
-            TopAppBar(
-                title = { Text("随行凭证") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
             )
         },
     ) { padding ->
