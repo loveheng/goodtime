@@ -24,9 +24,8 @@ android {
         // 等价物——值源=环境变量或 -P 属性，缺省空串=「尚未配置更新源」）
         buildConfig = true
     }
-    // permission_handler_android 要求 compileSdk ≥ 37；AGP 9.2.0 支持 37
-    // （Flutter 3.47.5 支持 AGP 上限 9.2）。compileSdk 独立于 targetSdk/minSdk 上调。
-    compileSdk = 37
+    // 项目基线 compileSdk 36（targetSdk 36）；Flutter 插件已退役，不再需要 37。
+    compileSdk = 36
 
     // 本地 Binder 插件契约（com.zzh.goodhub.mcp.IMcpChannel/IMcpCallback）由官方 SDK
     // goodhub-mcp-plugin-core（传递 goodhub-mcp-contract AAR）提供；AIDL 唯一物理副本
@@ -48,7 +47,7 @@ android {
         // P5 切包：flutter.targetSdkVersion/versionCode/versionName 固化
         //（targetSdk=Flutter 3.47 插件默认 36；version 取自退役 pubspec 1.3.0+44066）
         targetSdk = 36
-        versionCode = 44074
+        versionCode = 44076
         versionName = "1.3.0"
         val updateSourceUrl = (System.getenv("UPDATE_SOURCE_URL")
             ?: (project.findProperty("UPDATE_SOURCE_URL") as String?)).orEmpty()
@@ -88,7 +87,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
-            // 真机 AI 调试桥（SDK app-debug-bridge 0.5.0，纯 Android 库，仅 debug 变体）：
+            // 真机 AI 调试桥（SDK app-debug-bridge 0.5.5，纯 Android 库，仅 debug 变体）：
             // 主 activity 换 DebugNativeMainActivity（覆写挂载钩子），release 仍 .NativeMainActivity。
             manifestPlaceholders["activityName"] = ".DebugNativeMainActivity"
         }
@@ -109,11 +108,11 @@ composeCompiler {
 dependencies {
     // 官方 SDK：goodhub 本地 Binder 插件核心。:plugin-core 以 api 依赖 :contract，
     // 契约类（IMcpChannel/IMcpCallback + 常量）随传递引入，无需单独声明 contract。
-    implementation("com.zzh.goodhub.mcp:goodhub-mcp-plugin-core:0.2.0")
+    implementation("com.zzh.goodhub.mcp:goodhub-mcp-plugin-core:0.6.1")
 
-    // 真机 AI 调试桥（0.5.0 纯 Android 库）：坐标依赖（mavenLocal 产物，SDK 仓
+    // 真机 AI 调试桥（0.5.5 纯 Android 库）：坐标依赖（mavenLocal 产物，SDK 仓
     // publishToMavenLocal 分发）；仅 debug 变体（release 产物零编译）。
-    debugImplementation("com.appdebugbridge:app-debug-bridge:0.5.2")
+    debugImplementation("com.appdebugbridge:app-debug-bridge:0.5.5")
 
     // P1 MCP 内核（Kotlin 化协议面，D8 混合态）：:core:mcp pure JVM 模块。
     implementation(project(":core:mcp"))

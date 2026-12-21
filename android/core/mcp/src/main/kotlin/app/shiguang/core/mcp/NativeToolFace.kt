@@ -17,8 +17,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.time.LocalDateTime
@@ -49,14 +51,51 @@ class NativeToolFace(
 
     // 工具 schemas：lib/mcp/tools.dart toolSchemas() 逐字直译（P5 Dart 退役平移件），
     // 类路径资源装载（:core 纯 JVM，测试同源可用）；装载失败属工程装配缺陷，直接抛。
+    //
+    // 可见性声明（goodhub 契约 `_meta.goodhub.visibility`，SDK ToolVisibility 同语义）：
+    // 资源文件保持原样（golden 向量与 Dart 基准的可读性不动），声明在装载处注入——
+    // 读工具显式 shared（宿主聚合面可见），写工具不声明 = default-deny PRIVATE
+    // （「AI 改用户日程」的写权限不暴露给局域网 PC 客户端；宿主 use_server 私有槽照常可达）。
     private val schemas: List<JsonObject> by lazy {
         val text = NativeToolFace::class.java.getResourceAsStream("/tool_schemas.json")
             ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
             ?: error("tool_schemas.json 资源缺失（:core:mcp 装配面）")
         (Json.parseToJsonElement(text) as JsonArray).map { it as JsonObject }
+            .map { withSharedVisibility(it) }
     }
 
     override fun schemas(): List<JsonObject> = schemas
+
+    /** 只读工具集（写工具缺席 = default-deny PRIVATE，见 [schemas] 注释）。 */
+    private companion object {
+        val SHARED_TOOLS = setOf(
+            "list_plans", "get_settings", "get_schedule",
+            "get_history", "suggest_user_setting",
+        )
+
+        /**
+         * 注入 `_meta.goodhub.visibility`（已有 _meta 只合并 goodhub 键，不覆盖他键）。
+         * 纯函数：资源 schema 原样进、声明副本出——golden 对拍与 Dart 基准零影响。
+         */
+        fun withSharedVisibility(schema: JsonObject): JsonObject {
+            val name = (schema["name"] as? JsonPrimitive)?.contentOrNull ?: return schema
+            if (name !in SHARED_TOOLS) return schema
+            val existingMeta = schema["_meta"]?.jsonObject
+            val existingGoodhub = existingMeta?.get("goodhub")?.jsonObject
+            val mergedGoodhub = buildJsonObject {
+                existingGoodhub?.forEach { (k, v) -> put(k, v) }
+                put("visibility", "shared")
+            }
+            val mergedMeta = buildJsonObject {
+                existingMeta?.forEach { (k, v) -> if (k != "goodhub") put(k, v) }
+                put("goodhub", mergedGoodhub)
+            }
+            return buildJsonObject {
+                schema.forEach { (k, v) -> if (k != "_meta") put(k, v) }
+                put("_meta", mergedMeta)
+            }
+        }
+    }
 
     override suspend fun call(name: String, args: JsonObject): JsonElement = when (name) {
         "list_plans" -> listPlans(args)
