@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsOwner
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import com.appdebugbridge.ui.DebugNodeAction
 import com.appdebugbridge.ui.SemanticsNodeDescriptor
 
@@ -107,6 +108,23 @@ object ComposeSemanticsWalker {
                 .takeIf { it.isNotEmpty() }
         } else null
         val bounds = node.boundsInWindow
+        // 0.5.5 checked/editable 硬过滤锚点：Compose 勾选语义（Switch/Checkbox）
+        // 投影为 toggleState + 布尔 checked；无勾选语义留 null（与「明确 off」区分）。
+        val toggleState = when {
+            config.contains(SemanticsProperties.ToggleableState) -> when (config[SemanticsProperties.ToggleableState]) {
+                ToggleableState.On -> "on"
+                ToggleableState.Off -> "off"
+                ToggleableState.Indeterminate -> "indeterminate"
+            }
+            config.contains(SemanticsProperties.Selected) ->
+                if (config[SemanticsProperties.Selected]) "on" else "off"
+            else -> null
+        }
+        val checked = when (toggleState) {
+            "on" -> true
+            "off" -> false
+            else -> null
+        }
         val children = node.children.mapNotNull { toDescriptor(it, out, counter, depth + 1) }
         return SemanticsNodeDescriptor(
             key = (desc ?: text ?: "node${counter[0]}"),
@@ -120,6 +138,8 @@ object ComposeSemanticsWalker {
             stableId = "${node.id}-${bounds.left}-${bounds.top}",
             clickable = config.contains(SemanticsActions.OnClick),
             editable = config.contains(SemanticsActions.SetText),
+            checked = checked,
+            toggleState = toggleState,
             interactive = config.contains(SemanticsActions.OnClick) ||
                 config.contains(SemanticsActions.OnLongClick) ||
                 config.contains(SemanticsActions.SetText),

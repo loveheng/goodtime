@@ -31,7 +31,7 @@ import kotlinx.serialization.json.putJsonArray
 import java.security.SecureRandom
 
 /**
- * 原生 Compose 宿主调试桥装配（SDK app-debug-bridge 0.5.0；N8c 真机走查自动化接入，
+ * 原生 Compose 宿主调试桥装配（SDK app-debug-bridge 0.5.5；N8c 真机走查自动化接入，
  * 2026-11-15）：与 DebugBridgeWiring（Flutter 宿主）并列——本件挂 [NativeMainActivity]
  * （无 Flutter engine，纯 Compose），语义树经 [ComposeSemanticsWalker] 全量注入，
  * tap_node/set_text/long_press/ui_contains 走真语义面。
@@ -196,6 +196,9 @@ object NativeDebugBridgeWiring {
             rootProvider = { rootProvider() },
             routeRegistry = routeRegistry,
             nodeProvider = nodeProvider,
+            // 0.5.4+：Compose BackHandler / ModalBottomSheet 须先于 Activity 栈消费 back，
+            // 否则浮层被连根退（走查返回链与弹层收起语义对不上）。宿主为 ComponentActivity。
+            backDispatcherProvider = { (activity as? androidx.activity.ComponentActivity)?.onBackPressedDispatcher },
         )
 
         val bridge = DebugBridge(
@@ -269,18 +272,7 @@ object NativeDebugBridgeWiring {
                         // 像素采集器统一入口（capture.dart 发 navigate+state）：B 档页名映射原生路由；
                         // 状态由采集驱动预置（S1 播种 / S2 空账号），本动作只负责跳页与参数补齐。
                         val raw = args["page"] as? String
-                        val page = when (raw) {
-                            "friends" -> "collab_friends"
-                            "member_calendar" -> "collab_member_calendar"
-                            "my_qr" -> "collab_my_qr"
-                            "safety_number" -> "collab_safety_number"
-                            "compose_bundle" -> "collab_compose_bundle"
-                            "audit_timeline" -> "collab_audit_timeline"
-                            "decision_matrix" -> "collab_decision_matrix"
-                            "collab_canvas" -> "collab_canvas"
-                            "scan" -> "collab_scan"
-                            else -> raw
-                        }
+                        val page = DebugBridgeNavContract.resolvePage(raw)
                         val navArgs = args.toMutableMap()
                         navArgs.putIfAbsent("bundle_id", "walk-cipher")
                         if (page == "collab_safety_number" && navArgs["friend_user_id"] == null) {
