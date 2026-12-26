@@ -143,14 +143,30 @@ class NativeToolFace(
     }
 
     /** 命令层异常 → MCP 错误（Dart _guarded 逐字：code/hint/结构化 data 全量透传）。 */
-    private fun toMcpError(e: ActionException): McpRpcError = McpRpcError(
-        e.message, Err.INVALID_PARAMS,
-        buildJsonObject {
-            put("code", e.code)
-            e.hint?.let { put("hint", it) }
-            e.data?.let { d -> for ((k, v) in d) put(k, v) }
-        },
-    )
+    private fun toMcpError(e: ActionException): McpRpcError {
+        // 拒绝明细透传（2026-12-21 E2E 实证）：结构化 data 会被宿主侧错误平面化吃掉
+        //（LocalPluginFace 只取 message），把 rejections 明细直接拼进 message 文本——
+        // AI 不再只拿整单计数盲猜重试（ProposeHandler 的 index/reason/hint 逐条可读）。
+        val rejections = e.data?.get("rejections")
+        val message = if (rejections is JsonArray && rejections.isNotEmpty()) {
+            val lines = rejections.mapNotNull { r ->
+                val o = (r as? JsonObject) ?: return@mapNotNull null
+                val idx = (o["index"] as? JsonPrimitive)?.contentOrNull ?: "?"
+                val reason = (o["reason"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                val hint = (o["hint"] as? JsonPrimitive)?.contentOrNull
+                "第" + idx + "项:" + reason + (hint?.let { "（" + it + "）" } ?: "")
+            }
+            if (lines.isNotEmpty()) e.message + "；明细：" + lines.joinToString(" ｜ ") else e.message
+        } else e.message
+        return McpRpcError(
+            message, Err.INVALID_PARAMS,
+            buildJsonObject {
+                put("code", e.code)
+                e.hint?.let { put("hint", it) }
+                e.data?.let { d -> for ((k, v) in d) put(k, v) }
+            },
+        )
+    }
 
     private fun textJson(payload: JsonObject): JsonArray = JsonArray(listOf(
         buildJsonObject {
