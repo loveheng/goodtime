@@ -73,11 +73,29 @@ android {
         }
     }
 
+    // release 签名（2026-12-25 方案 A：与 goodhub/goodTools 同 keystore 对齐同签名
+    // 私有生态）：凭据走 ../.env 的 RELEASE_* 键（同一份 jks，gitignore 内）。
+    // 缺凭据回退 debug 签名（本地开发不炸，但与 goodhub 不同签名 → Binder signature 权限拒绑）。
+    signingConfigs {
+        create("release") {
+            val envFile = rootProject.file("../.env")
+            val env = mutableMapOf<String, String>()
+            if (envFile.exists()) {
+                envFile.readLines().forEach { line ->
+                    val idx = line.indexOf('=')
+                    if (idx > 0) env[line.substring(0, idx).trim()] = line.substring(idx + 1).trim().trim('"')
+                }
+            }
+            storeFile = env["RELEASE_STORE_FILE"]?.let { file(it) }
+            storePassword = env["RELEASE_STORE_PASSWORD"]
+            keyAlias = env["RELEASE_KEY_ALIAS"]
+            keyPassword = env["RELEASE_KEY_PASSWORD"]
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             // P5 切流（D14 裁决落地）：原生 Compose 宿主转正主入口，Flutter 宿主退役。
             manifestPlaceholders["activityName"] = ".NativeMainActivity"
             // R8 配死（§9「构建与混淆」纠偏：flutter 插件不设 minifyEnabled，release
