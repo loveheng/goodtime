@@ -206,4 +206,117 @@ class HttpTransportTest {
             transport.stop()
         }
     }
+
+    // ---- A7 回归钉（audit-hardening P0）：回环面三道限额 ------------------------
+    // 127.0.0.1 是设备级回环（同机任意 App 免权限可达），传输层必须自设限额。
+
+    /** A7 专用：自拼请求（截断体/半关写端/客户端读超时可控）。返回 (status, headers, body)。 */
+    private fun rawExchange(
+        port: Int,
+        requestLines: List<String>,
+        body: String? = null,
+        halfClose: Boolean = false,
+        clientSoTimeoutMs: Int = 5000,
+    ): Triple<Int?, Map<String, String>, String?> {
+        java.net.Socket("127.0.0.1", port).use { s ->
+            s.soTimeout = clientSoTimeoutMs
+            val writer = OutputStreamWriter(s.outputStream, Charsets.UTF_8)
+            requestLines.forEach { writer.write("$it\r\n") }
+            if (body != null) writer.write(body)
+            writer.flush()
+            if (halfClose) s.shutdownOutput()
+            return try {
+                val reader = BufferedReader(InputStreamReader(s.inputStream, Charsets.UTF_8))
+                val statusLine = reader.readLine() ?: return Triple(null, emptyMap<String, String>(), null)
+                val status = statusLine.split(" ")[1].toInt()
+                val respHeaders = mutableMapOf<String, String>()
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                    val idx = line.indexOf(':')
+                    if (idx > 0) respHeaders[line.take(idx).trim().lowercase()] = line.substring(idx + 1).trim()
+                }
+                val len = respHeaders["content-length"]?.toInt() ?: 0
+                val buf = CharArray(len)
+                var read = 0
+                while (read < len) {
+                    val n = reader.read(buf, read, len - read)
+                    if (n == -1) break
+                    read += n
+                }
+                Triple(status, respHeaders, String(buf, 0, read))
+            } catch (e: java.net.SocketTimeoutException) {
+                Triple(-1, emptyMap<String, String>(), "CLIENT_TIMEOUT")
+            } catch (e: java.io.IOException) {
+                Triple(-2, emptyMap<String, String>(), "IO_RESET")
+            }
+        }
+    }
+
+    @Test
+    fun contentLengthOverLimitRejectedWith413() {
+        val (transport, port) = newServer(token = null)
+        try {
+            // 声明超大 Content-Length 但不发体：修复前 readBody 按声明值无界分配
+            // CharArray（OOM 面）；修复后头部结束后、读体前先查上限回 413 不分配。
+            val (status, _, _) = rawExchange(
+                port,
+                listOf(
+                    "POST /mcp HTTP/1.1",
+                    "Host: 127.0.0.1",
+                    "Content-Length: 1000001",
+                    "Connection: close",
+                    "", // 空行终止头部——超限检查位于头部解析后、读体前
+                ),
+                halfClose = true,
+            )
+            assertEquals(413, status)
+        } finally {
+            transport.stop()
+        }
+    }
+
+    @Test
+    fun headerCountOverLimitRejectedWith431() {
+        val (transport, port) = newServer(token = null)
+        try {
+            // 103 个头（请求行+Host+101 pad）超 100 上限 → 431；修复前无条数上限，
+            // 缺 Content-Length 走 400 路径。
+            val lines = mutableListOf("POST /mcp HTTP/1.1", "Host: 127.0.0.1")
+            repeat(101) { lines.add("X-Pad-$it: pad") }
+            val (status, _, _) = rawExchange(port, lines, body = null, halfClose = true)
+            assertEquals(431, status)
+        } finally {
+            transport.stop()
+        }
+    }
+
+    @Test
+    fun slowConnectionClosedBySoTimeout() {
+        // 修复前：无 soTimeout——只发请求行即停的连接永久占住 IO 线程；客户端 3s 读
+        // 超时=服务端从未关闭 → 红。修复后：服务端读超时到点断开 → 客户端 EOF → 绿。
+        val server = McpServer(toolFace)
+        val transport = HttpTransport(server, tokenProvider = { null }, soTimeoutMs = 300)
+        val scope = CoroutineScope(Dispatchers.IO)
+        transport.start(scope, port = 0)
+        try {
+            java.net.Socket("127.0.0.1", transport.port).use { s ->
+                s.soTimeout = 3000
+                val writer = OutputStreamWriter(s.outputStream, Charsets.UTF_8)
+                writer.write("POST /mcp HTTP/1.1\r\n") // 只发请求行即停——慢速连接
+                writer.flush()
+                val reader = BufferedReader(InputStreamReader(s.inputStream, Charsets.UTF_8))
+                val outcome = try {
+                    reader.readLine() // 修复后：EOF（服务端关连接）→ null
+                } catch (e: java.net.SocketTimeoutException) {
+                    "CLIENT_TIMEOUT" // 服务端未关连接（修复前行为）
+                } catch (e: java.io.IOException) {
+                    null // 连接被服务端断开（reset）同视为已关
+                }
+                assertTrue("慢速连接应被 soTimeout 关闭而非永久占住处理线程", outcome != "CLIENT_TIMEOUT")
+            }
+        } finally {
+            transport.stop()
+        }
+    }
 }

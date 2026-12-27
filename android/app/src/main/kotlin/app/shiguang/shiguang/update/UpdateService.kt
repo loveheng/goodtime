@@ -40,6 +40,8 @@ class UpdateService(
     private val appPackage: String? = null,
     /** APK 下载落盘目录（Android=documents/updates；测试注入临时目录）。 */
     private val updatesDir: File? = null,
+    /** 单个 APK 下载上限（字节；Content-Length 预检 + 流式计数双闸，测试注入小值）。 */
+    private val maxApkBytes: Long = MAX_APK_BYTES,
 ) {
 
     /** 当前更新源：优先用户手动保存值，否则回退编译期内置默认源。 */
@@ -88,27 +90,36 @@ class UpdateService(
     }
 
     /**
-     * 流式下载 APK，边下边算 sha256；[expectedSha256] 非空时下载完成即校验，
-     * 不符删临时文件再拒（篡改或不完整不落成品）。返回落盘文件；[to] 供测试注入
-     * 临时目录。[onProgress] (receivedBytes, totalOrNull)。
+     * 流式下载 APK，边下边算 sha256（[expectedSha256] 必填——A9 起清单必带，校验
+     * 无条件执行；不符删临时文件再拒，篡改或不完整不落成品）。Content-Length 与
+     * 流式计数双闸限单包 ≤[maxApkBytes]；下载前后清扫 .part 与旧成品。返回落盘
+     * 文件；[to] 供测试注入临时目录。[onProgress] (receivedBytes, totalOrNull)。
      */
     suspend fun downloadApk(
         url: String,
-        expectedSha256: String? = null,
+        expectedSha256: String,
         onProgress: (received: Int, total: Int?) -> Unit = { _, _ -> },
         to: File? = null,
     ): File = withContext(Dispatchers.IO) {
         val dir = to ?: updatesDir ?: throw UpdateException("下载目录未就绪")
         dir.mkdirs()
+        // 残留清扫（audit-hardening A9）：上次中断/崩溃遗留的 .part——新下载开启前清场
+        File(dir, PART_FILE_NAME).delete()
         val dest = File(dir, PART_FILE_NAME)
         val resp = try {
             client.newCall(Request.Builder().url(url).build()).execute()
         } catch (e: Exception) {
             throw UpdateException("下载异常：$e")
         }
+        // 失败清场（audit-hardening A9）：任一失败路径（HTTP 非 200/上限/校验不符/断流）不留 .part
+        try {
         resp.use { r ->
             if (r.code != 200) throw UpdateException("APK 下载失败：HTTP ${r.code}")
             val total = r.body?.contentLength()?.takeIf { it > 0 }
+            // 上限预检（audit-hardening A9）：声明超限即拒，不进入读体（防灌爆盘）
+            if (total != null && total > maxApkBytes) {
+                throw UpdateException("APK 超过下载上限（>${maxApkBytes} 字节），已拒绝")
+            }
             val digest = MessageDigest.getInstance("SHA-256")
             var received = 0
             val body = r.body ?: throw UpdateException("下载异常：空响应体")
@@ -121,18 +132,32 @@ class UpdateService(
                     digest.update(buf, 0, n)
                     sink.write(buf, 0, n)
                     received += n
+                    // 流式上限（audit-hardening A9）：无 Content-Length 或谎报时的第二道闸
+                    if (received > maxApkBytes) {
+                        throw UpdateException("APK 超过下载上限（>${maxApkBytes} 字节），已拒绝")
+                    }
                     onProgress(received, total?.toInt())
                 }
                 sink.flush()
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (expectedSha256 != null && expectedSha256.lowercase() != actual) {
-                dest.delete()
+            if (expectedSha256.lowercase() != actual) {
                 throw UpdateException("SHA-256 校验失败，安装包可能被篡改或下载不完整")
             }
             val finalFile = File(dir, "update-${System.currentTimeMillis()}.apk")
             if (!dest.renameTo(finalFile)) throw UpdateException("下载异常：临时文件改名失败")
+            // 残留清扫（A9）：新成品落定后清除更早的成品（累积上限=1）
+            dir.listFiles()?.forEach { f ->
+                if (f != finalFile && f.name.matches(UPDATE_APK_NAME)) f.delete()
+            }
             finalFile
+        }
+        } catch (e: UpdateException) {
+            dest.delete()
+            throw e
+        } catch (e: Exception) {
+            dest.delete()
+            throw UpdateException("下载异常：$e")
         }
     }
 
@@ -146,6 +171,12 @@ class UpdateService(
         const val UPDATES_DIR = "updates"
         const val PART_FILE_NAME = "update.apk.part"
         const val BUFFER_SIZE = 8192
+
+        /** APK 下载上限（字节）：Content-Length 预检 + 流式计数双闸（audit-hardening A9）。 */
+        const val MAX_APK_BYTES = 256L * 1024 * 1024
+
+        /** 成品 APK 文件名（时间戳命名；清扫按此识别旧成品）。 */
+        val UPDATE_APK_NAME = Regex("update-\\d+\\.apk")
 
         /** Dart shared_preferences 的 Android 存储约定（R1 镜像）。 */
         const val PREFS_NAME = "FlutterSharedPreferences"

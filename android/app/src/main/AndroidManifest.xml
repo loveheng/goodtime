@@ -3,14 +3,15 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- 应用内自更新：拉起系统安装器（docs/guide/self-update.md） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    <!-- 前台服务保活（flutter_foreground_task, dataSync）：管家日切 / MCP Doze 下应答 -->
+    <!-- 前台服务保活（ShiguangForegroundService，specialUse 型——Android 15 dataSync
+         6h/24h 配额规避，fgs_housekeeper.md §服务形态）：管家日切 / MCP Doze 下应答 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Doze 应答锁（PARTIAL_WAKE_LOCK/WifiLock 服务存续期全程持有，锁纪律见 fgs_housekeeper.md） -->
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- P3 后台服务规格（fgs_housekeeper.md 过目）：specialUse 型 FGS 权限 + 过夜日切精确闹钟 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <!-- goodhub 本地插件签名权限（契约 §1.2.6，B2）：声明方=服务提供方（本 app），
          goodhub 侧只 <uses-permission>；两 app 须同签名（同机 debug keystore），
          否则 bind 直接 SecurityException（无降级）。 -->
@@ -20,9 +21,11 @@
     <!-- 好友扫码建联：相机扫码读取对方名片二维码（§1.6 / Phase 4.6） -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- 本地台账隐私面（日程/凭证/E2EE 材料）：禁系统云备份与 adb backup 提取（audit-hardening A8） -->
     <application
         android:label="拾光"
         android:name=".ShiguangApplication"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher" android:enableOnBackInvokedCallback="true">
         <!-- P3 前台保活（flutter_foreground_task 平台替换件）：specialUse 型规避
              Android 15 dataSync 配额；subtype 说明挂 P5 发布清单 -->

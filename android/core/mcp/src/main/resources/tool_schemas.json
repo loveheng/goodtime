@@ -15,11 +15,6 @@
           "description": "按父计划过滤（看子树），可省略"
         }
       }
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   },
   {
@@ -102,11 +97,6 @@
       "required": [
         "title"
       ]
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   },
   {
@@ -190,11 +180,6 @@
       "required": [
         "id"
       ]
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   },
   {
@@ -203,11 +188,6 @@
     "inputSchema": {
       "type": "object",
       "properties": {}
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   },
   {
@@ -245,11 +225,6 @@
           ],
           "description": "今日生理电量三档，AI 据今日负荷/状态判断后置（开放 AI 修正）"
         }
-      }
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
       }
     }
   },
@@ -292,11 +267,6 @@
       "required": [
         "slots"
       ]
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   },
   {
@@ -350,11 +320,6 @@
         "date",
         "items"
       ]
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   },
   {
@@ -408,11 +373,6 @@
       "required": [
         "action"
       ]
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   },
   {
@@ -428,11 +388,6 @@
           "description": "视窗天数 1..3"
         }
       }
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   },
   {
@@ -446,11 +401,6 @@
           "default": 14,
           "maximum": 90
         }
-      }
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
       }
     }
   },
@@ -492,11 +442,6 @@
           ],
           "description": "建议紧急度，默认 normal"
         }
-      }
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
       }
     }
   },
@@ -549,11 +494,6 @@
         "scope",
         "content"
       ]
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   },
   {
@@ -621,11 +561,6 @@
       "required": [
         "ops"
       ]
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   },
   {
@@ -785,11 +720,6 @@
         "category",
         "source_kind"
       ]
-    },
-    "_meta": {
-      "goodhub": {
-        "visibility": "shared"
-      }
     }
   }
 ]

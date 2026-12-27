@@ -127,7 +127,7 @@ class CommandHandler(private val repo: BridgeRepositoryPort) {
     // ---- 核心辅助 ---------------------------------------------------------------
 
     private fun validateDeadline(deadline: String?) {
-        if (deadline != null && tryParseIsoDate(deadline) == null) {
+        if (deadline != null && !tryParseIsoDate(deadline)) {
             throw ActionException(
                 "deadline 非法：$deadline（须 yyyy-MM-dd）",
                 ActionErrorCode.INVALID_REQUEST,

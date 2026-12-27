@@ -1,10 +1,10 @@
 package app.shiguang.shiguang
 
-import app.shiguang.core.mcp.McpRpcError
 import app.shiguang.core.mcp.McpServer
 import app.shiguang.core.mcp.McpToolFace
 import com.zzh.goodhub.mcp.IMcpCallback
 import com.zzh.goodhub.mcp.plugin.GoodHubPluginService
+import app.shiguang.shiguang.platform.ShiguangLog
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.json.JSONObject
@@ -59,29 +59,23 @@ class ShiguangMcpBinderService : GoodHubPluginService(SERVER_ID, SERVER_TITLE) {
         //（不占 5s Binder 预算），内核在专用 worker 线程执行（挂起桥不可在主线程 latch），
         // 终帧经 emitEvent 推同 id；非 tools/call 与回调缺失维持同步路径（兼容旧宿主）。
         if (callback != null && method == "tools/call") {
-            android.util.Log.i(TAG, "[F1] kotlin hybrid async dispatch: id=$reqId")
+            ShiguangLog.i(TAG, "[F1] async dispatch: id=$reqId")
             f1Executor.execute {
                 try {
                     val frame = kotlinx.coroutines.runBlocking {
-                        kotlinServer.handleJsonRpc(jsonRpcRequest)
+                        BinderCallBudget.dispatch(jsonRpcRequest, call = { kotlinServer.handleJsonRpc(it) })
                     }
                     emitTerminalFrame(frame)
                 } catch (e: Exception) {
-                    emitTerminalFrame(errorJson(reqId, -32603, "MCP Binder 调用失败: ${e.message}"))
+                    emitTerminalFrame(BinderCallBudget.errorJson(jsonRpcRequest, -32603, "MCP Binder 调用失败: ${e.message}"))
                 }
             }
             return asyncResultJson(reqId)
         }
-        // 同步路径：Binder 线程阻塞等（业务面 latch ≤5s -32000 兜底；协议面即时）。
-        return try {
-            val frame = kotlinx.coroutines.runBlocking {
-                kotlinServer.handleJsonRpc(jsonRpcRequest)
-            }
-            frame
-        } catch (e: McpRpcError) {
-            errorJson(reqId, e.code, e.message)
-        } catch (e: Exception) {
-            errorJson(reqId, -32603, "MCP Binder 调用失败: ${e.message}")
+        // 同步路径：Binder 线程阻塞等——per-call 5s 预算 -32000 兜底（A6 补真实现，
+        // 注释宣称而代码缺失）；领域拒绝原码透传，异常 -32603，全在预算单元内。
+        return kotlinx.coroutines.runBlocking {
+            BinderCallBudget.dispatch(jsonRpcRequest, call = { kotlinServer.handleJsonRpc(it) })
         }
     }
 
@@ -92,20 +86,23 @@ class ShiguangMcpBinderService : GoodHubPluginService(SERVER_ID, SERVER_TITLE) {
     override fun onDestroy() {
         super.onDestroy()
         callback = null
+        // A6：F1 worker 生命周期收口——服务销毁即断 worker，防泄漏线程悬挂挂起调用
+        f1Executor.shutdownNow()
     }
 
     private fun emitTerminalFrame(frame: String) {
         val target = callback
         if (target == null) {
-            android.util.Log.w(TAG, "[DEGRADE] 终帧无处可推（回调已注销）: ${frame.take(200)}")
+            // DEGRADE: [terminal_no_sink] 终帧无处可推（回调已注销）——只记事件严禁帧正文进日志（§9）
+            ShiguangLog.w(TAG, "[DEGRADE][terminal_no_sink] 终帧无处可推（回调已注销）")
             return
         }
         try {
             emitEvent(frame)
         } catch (e: Exception) {
-            android.util.Log.w(TAG, "[DEGRADE] onEvent 推帧失败（宿主回调断连？）: ${e.message}")
+            ShiguangLog.w(TAG, "[DEGRADE] onEvent 推帧失败（宿主回调断连？）: ${e.message}")
         }
-        android.util.Log.i(TAG, "[F1] terminal emitted: ${frame.take(80)}")
+        ShiguangLog.i(TAG, "[F1] terminal emitted")
     }
 
     companion object {
@@ -113,16 +110,6 @@ class ShiguangMcpBinderService : GoodHubPluginService(SERVER_ID, SERVER_TITLE) {
         const val SERVER_TITLE = "拾光"
 
         private const val TAG = "ShiguangMcpBinder"
-
-        private fun errorJson(id: Any?, code: Int, message: String): String =
-            JSONObject().apply {
-                put("jsonrpc", "2.0")
-                put("id", if (id == null) JSONObject.NULL else id)
-                put("error", JSONObject().apply {
-                    put("code", code)
-                    put("message", message)
-                })
-            }.toString()
 
         private fun extractId(request: String): Any? = try {
             JSONObject(request).opt("id")

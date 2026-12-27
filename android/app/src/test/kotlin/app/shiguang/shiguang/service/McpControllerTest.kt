@@ -210,4 +210,25 @@ class McpControllerTest {
 
     private fun buildJsonObject(block: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject =
         kotlinx.serialization.json.buildJsonObject(block)
+
+    @Test
+    fun enableBeforeTokenReadyStillRequiresAuth() = runBlocking {
+        // A7 回归钉（audit-hardening P0）：模拟 restoreIfNeeded 异步未落位时 UI 直接触发
+        // enable——修复前 transport 以 null token 启动（tokenProvider 回 null 鉴权整体
+        // 放行，无鉴权运行窗口）；修复后 enable 内生成并同步落盘 token，无 key 请求 401。
+        val fresh = McpController(
+            kv = repo, toolFaceFactory = { toolFace }, remoteConfig = remoteConfig,
+            startKeepalive = {}, scope = scope, bindPort = 0,
+        )
+        try {
+            val error = fresh.enable()
+            assertNull(error)
+            assertNotNull("enable 必须保证 token 就绪", fresh.token.value)
+            val resp = rawPost(fresh.endpoint, """{"jsonrpc":"2.0","id":1,"method":"ping"}""", null)
+            assertTrue("无 token 请求应 401（resp=$resp）", resp.startsWith("401|"))
+        } finally {
+            fresh.disable()
+        }
+        Unit
+    }
 }

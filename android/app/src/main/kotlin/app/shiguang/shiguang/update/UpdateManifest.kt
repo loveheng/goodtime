@@ -45,13 +45,15 @@ data class RemoteConfig(
 /**
  * 更新清单：应用内自更新 + 配置热更共用一份 shiguang-update.json（托管格式见
  * docs/guide/self-update.md）。解析强校验逐字（versionCode 必须整数 / versionName·
- * apkUrl 字符串必填——缺失或类型错抛 [UpdateException]）。
+ * apkUrl 字符串必填 / sha256 必填且 64 位十六进制——缺失或类型错抛 [UpdateException]，
+ * audit-hardening A9 起防篡改校验强制）。
  */
 data class UpdateManifest(
     val versionCode: Long,
     val versionName: String,
     val apkUrl: String,
-    val sha256: String? = null,
+    /** 必填（A9）：防篡改校验强制——缺失或非 64 位十六进制 parse 即拒。 */
+    val sha256: String,
     val applicationId: String? = null,
     val changelog: String? = null,
     val config: RemoteConfig = RemoteConfig.EMPTY,
@@ -69,11 +71,18 @@ data class UpdateManifest(
                 ?: throw UpdateException("清单格式错误：versionName / apkUrl 缺失或类型错误")
             val apk = o.str("apkUrl")
                 ?: throw UpdateException("清单格式错误：versionName / apkUrl 缺失或类型错误")
+            // sha256 必填（audit-hardening A9）：防篡改校验从「建议」升「强制」——缺失或
+            // 非 64 位十六进制一律拒，杜绝无校验下载路径（UpdateViewModel 直传本值）。
+            val sha = o.str("sha256")
+                ?: throw UpdateException("清单格式错误：sha256 缺失（防篡改校验必填）")
+            if (!Regex("^[0-9a-fA-F]{64}$").matches(sha)) {
+                throw UpdateException("清单格式错误：sha256 必须是 64 位十六进制")
+            }
             return UpdateManifest(
                 versionCode = code,
                 versionName = name,
                 apkUrl = apk,
-                sha256 = o.str("sha256"),
+                sha256 = sha,
                 applicationId = o.str("applicationId"),
                 changelog = o.str("changelog"),
                 config = (o["config"] as? JsonObject)?.let { RemoteConfig.fromJson(it) } ?: RemoteConfig.EMPTY,

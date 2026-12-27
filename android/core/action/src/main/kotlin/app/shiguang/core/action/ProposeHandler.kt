@@ -69,8 +69,10 @@ class ProposeHandler(private val repo: BridgeRepositoryPort) {
         }
 
     private val rejections = mutableListOf<JsonObject>()
+    private val rejectedIdx = mutableSetOf<Int>()
 
     private fun reject(index: Int, reason: String, hint: String? = null, data: JsonObject? = null) {
+        if (index >= 0) rejectedIdx.add(index)
         val m = buildJsonObject {
             put("index", index)
             put("reason", reason)
@@ -186,8 +188,8 @@ class ProposeHandler(private val repo: BridgeRepositoryPort) {
         }
 
         rejections.clear()
+        rejectedIdx.clear()
         val items = cmd.items
-        val rejectedIdx = mutableSetOf<Int>()
 
         // ① 火种至多一个
         val sparks = items.withIndex().filter { it.value.isDaySpark }.map { it.index }

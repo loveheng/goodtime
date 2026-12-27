@@ -121,6 +121,13 @@ class McpController(
                     onSuggestion = onSuggestion,
                 )
             }
+            if (_token.value == null) {
+                // token 就绪前置（audit-hardening A7）：restore 异步生成未落位时 enable()
+                // 曾以 null token 启动传输——tokenProvider 回 null 时鉴权整体放行（无鉴权窗口）。
+                val generated = generateToken()
+                _token.value = generated
+                kv.settingsSet(buildJsonObject { put(KEY_TOKEN, generated) })
+            }
             if (transport == null) transport = HttpTransport(server!!, tokenProvider = { _token.value })
             transport!!.start(scope, bindPort)
             // relay 传输装配挂账（轴 C）：随 relay 传输族轮接线，fail-open 单通道先行

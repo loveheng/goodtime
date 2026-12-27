@@ -529,7 +529,13 @@ object ScheduleCommandCodec {
                 ),
             )
             "update_fixed_slots" -> ScheduleCommand.UpdateFixedSlots(
-                slots = (json["slots"] as? JsonArray ?: JsonArray(emptyList())).map { e ->
+                // 缺键/显式 null 一律拒（audit-hardening A2）：整单原子替换不设缺省空表——
+                // 显式 [] 才是合法清空（设计「空表合法」，自由职业预设）。
+                slots = (json["slots"] as? JsonArray ?: throw ActionException(
+                    "update_fixed_slots 需要 slots 数组（显式传 [] 表示清空全部固定占用）",
+                    ActionErrorCode.INVALID_REQUEST,
+                    hint = "缺键按误用拒，防整单静默清空；自由职业空表用显式 []",
+                )).map { e ->
                     val o = e.jsonObject
                     FixedSlotRef(
                         id = strOf(o["id"]),

@@ -78,7 +78,16 @@ android {
     // 缺凭据回退 debug 签名（本地开发不炸，但与 goodhub 不同签名 → Binder signature 权限拒绑）。
     signingConfigs {
         create("release") {
-            val envFile = rootProject.file("../.env")
+            // A8 fail-fast（audit-hardening）：凭据残缺曾静默回退 debug 签名——产物与
+            // goodhub 不同签名 → Binder signature 权限拒绑，发布链路断裂不可见。
+            // 现约定：4 键齐 → release 签名；部分缺 → 配置期即断（点名缺哪些）；
+            // 全缺 → 仅 -PSHIGUANG_ALLOW_DEBUG_SIGNED_RELEASE 显式放行（回退 debug
+            // keystore 并大声告警）。SHIGUANG_ENV_FILE 可指定凭据文件（测试/CI 用）。
+            val envFile = if (project.hasProperty("SHIGUANG_ENV_FILE")) {
+                file(project.property("SHIGUANG_ENV_FILE") as String)
+            } else {
+                rootProject.file("../.env")
+            }
             val env = mutableMapOf<String, String>()
             if (envFile.exists()) {
                 envFile.readLines().forEach { line ->
@@ -86,10 +95,36 @@ android {
                     if (idx > 0) env[line.substring(0, idx).trim()] = line.substring(idx + 1).trim().trim('"')
                 }
             }
-            storeFile = env["RELEASE_STORE_FILE"]?.let { file(it) }
-            storePassword = env["RELEASE_STORE_PASSWORD"]
-            keyAlias = env["RELEASE_KEY_ALIAS"]
-            keyPassword = env["RELEASE_KEY_PASSWORD"]
+            val required = listOf("RELEASE_STORE_FILE", "RELEASE_STORE_PASSWORD", "RELEASE_KEY_ALIAS", "RELEASE_KEY_PASSWORD")
+            val missing = required.filter { env[it].isNullOrBlank() }
+            val releaseRequested = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+            if (missing.isNotEmpty() && missing.size < required.size) {
+                throw GradleException("release 签名凭据不完整（${envFile.path}）：缺 $missing——补齐，或清空全部四键走显式回退通道")
+            }
+            if (missing.size == required.size) {
+                if (releaseRequested && !project.hasProperty("SHIGUANG_ALLOW_DEBUG_SIGNED_RELEASE")) {
+                    throw GradleException(
+                        "release 构建缺签名凭据（${envFile.path} 不存在或无 RELEASE_* 键）——补齐 .env " +
+                            "（RELEASE_STORE_FILE/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD），或本地明确 " +
+                            "-PSHIGUANG_ALLOW_DEBUG_SIGNED_RELEASE=true 显式回退 debug 签名（与 goodhub 不同签名，Binder 拒绑）"
+                    )
+                }
+                if (releaseRequested) {
+                    println("⚠ [SHIGUANG] release 签名凭据缺失，显式回退 debug 签名——产物不可与 goodhub 互联")
+                }
+                val debugKeystore = file(System.getProperty("user.home") + "/.android/debug.keystore")
+                if (debugKeystore.exists()) {
+                    storeFile = debugKeystore
+                    storePassword = "android"
+                    keyAlias = "androiddebugkey"
+                    keyPassword = "android"
+                }
+            } else {
+                storeFile = env["RELEASE_STORE_FILE"]?.let { file(it) }
+                storePassword = env["RELEASE_STORE_PASSWORD"]
+                keyAlias = env["RELEASE_KEY_ALIAS"]
+                keyPassword = env["RELEASE_KEY_PASSWORD"]
+            }
         }
     }
 

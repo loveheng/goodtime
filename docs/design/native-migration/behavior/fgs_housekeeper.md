@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-15
+updated: 2026-12-27
 ---
 
 # 行为清单 · 后台服务规格 + 管家日切（P3②，待人工过目）
@@ -29,7 +29,7 @@ updated: 2026-11-15
 | 字段 | 内容 |
 |---|---|
 | 服务形态 | **specialUse** FGS（Android 15 dataSync 6h/24h 配额规避——§9 拍板；现 Dart dataSync 属过渡期形态） |
-| 权限族 | FOREGROUND_SERVICE + FOREGROUND_SERVICE_SPECIAL_USE + POST_NOTIFICATIONS（manifest 已有）+ SCHEDULE_EXACT_ALARM（Android 13+ 用户授权）+ REQUEST_IGNORE_BATTERY_OPTIMIZATIONS（电池白名单引导=设置页引导，P4 接线） |
+| 权限族 | FOREGROUND_SERVICE + FOREGROUND_SERVICE_SPECIAL_USE + POST_NOTIFICATIONS（manifest 已有）+ SCHEDULE_EXACT_ALARM（Android 13+ 用户授权）+ WAKE_LOCK（A8 显式化——原靠依赖合并带入）——REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 已撤（电池白名单引导未接线，零代码引用死权限；接线时随设置页引导补回，audit-hardening A8） |
 | 通知通道 | id=`shiguang_fg` / 名=拾光后台任务 / LOW importance + LOW priority（逐字）；运行态通知 title=「拾光 · MCP 服务运行中」text=「仅本机回环（内部调试）；桌面先 adb reverse tcp:<port> tcp:<port>」 |
 | 锁纪律 | CPU 锁（PARTIAL_WAKE_LOCK）+ Wi-Fi 锁（WifiLock FULL_HIGH_PERF）**服务存续期全程持有**——Doze 应答红线（拾贝实测：无锁即假死超时，MCP accept 线程被挂起/Wi-Fi 休眠断链） |
 | 日切驱动 | 过夜日切 = AlarmManager `setExactAndAllowWhileIdle` 于**下一作息日 wake 边界**（触发→dailyCutIfNeeded→排下一日）+ TimeProvider ticks（TIME_CHANGED/TIMEZONE_CHANGED 重排闹钟）；冷启动 dailyCutIfNeeded 保留——幂等闸三重防护 |

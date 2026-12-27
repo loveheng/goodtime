@@ -40,7 +40,7 @@ class ResidualHandler(private val repo: BridgeRepositoryPort) {
         (v as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
 
     private fun validateDeadline(d: String?) {
-        if (d != null && tryIso(d) == null) {
+        if (d != null && !tryIso(d)) {
             throw ActionException("deadline 非法：$d（须 yyyy-MM-dd）", ActionErrorCode.INVALID_REQUEST)
         }
     }
@@ -144,12 +144,51 @@ class ResidualHandler(private val repo: BridgeRepositoryPort) {
             snapshot = b, note = "已补记入账（事实通道，豁免排程校验；凡真实专注全部承认）")
     }
 
-    // ---- delete_plan（human 专属不可逆；FK 转可读；级联=背景销毁+artifacts detach）--
+    // ---- delete_plan（human 专属不可逆；A3 级联落地：单事务=子树计划删除+背景销毁
+    //      +artifacts detach+blocks 解绑；外键 NO ACTION 护栏保留，否决 DDL CASCADE）--
 
     suspend fun deletePlan(cmd: ScheduleCommand.DeletePlan): CommandResult {
         requirePlan(cmd.id)
-        repo.deletePlan(cmd.id)
-        return CommandResult(op = cmd.op, targetId = cmd.id, note = "计划已删除")
+        // 子树集合（A3 定稿 2026-12-27：子树整体删除；内存建树递归全子树，遍历模式
+        // 复用 §399 PlanTree 先例——删除语义需全子树，不设其 ≤3 校验上限）
+        val all = jsonToPlans(repo.listPlans(includeArchived = true))
+        val byParent = all.groupBy { it.parentId }
+        val subtree = mutableListOf<String>()
+        fun walk(id: String) {
+            byParent[id]?.forEach { child -> child.id?.let { walk(it) } }
+            subtree.add(id)
+        }
+        walk(cmd.id)
+        val now = System.currentTimeMillis()
+        // 单事务级联（§391/§392 拍板补全，audit-hardening A3）：背景销毁→artifacts detach
+        // →blocks 解绑→计划叶先删除（parent_id 自引用 FK 安全）；外键 NO ACTION 护栏保留，
+        // 否决 DDL CASCADE。JVM 单线程不可注入竞争，原子性靠事务包裹+全量回归守护。
+        repo.transaction { txn ->
+            for (pid in subtree) {
+                txn.delete("backgrounds", where = "plan_id = ?", args = listOf(pid))
+            }
+            for (pid in subtree) {
+                txn.rawUpdate(
+                    "UPDATE artifacts SET plan_id = NULL, updated_at = ?, version = version + 1 WHERE plan_id = ?",
+                    listOf(now, pid),
+                )
+            }
+            for (pid in subtree) {
+                txn.rawUpdate(
+                    "UPDATE schedule_blocks SET plan_id = NULL, updated_at = ?, version = version + 1 WHERE plan_id = ?",
+                    listOf(now, pid),
+                )
+            }
+            for (pid in subtree) {
+                txn.delete("plans", where = "id = ?", args = listOf(pid))
+            }
+        }
+        return CommandResult(
+            op = cmd.op,
+            targetId = cmd.id,
+            data = buildJsonObject { put("deleted_plans", subtree.size) },
+            note = "计划已删除（含子树 ${subtree.size} 个计划；背景销毁，凭证与块解绑保留）",
+        )
     }
 
     // ---- delete_artifact（human 专属；AI 无删除权；反向销毁防护）--------------------
@@ -859,7 +898,9 @@ class ResidualHandler(private val repo: BridgeRepositoryPort) {
         val demote = cmd.state == Artifact.STATE_VOIDED &&
             (existing["state"]?.jsonPrimitive?.contentOrNull != Artifact.STATE_VOIDED)
         repo.transaction { txn ->
-            txn.update(
+            // CAS 影响行数核对（audit-hardening A5）：版本已被并发改写时静默 0 行
+            // 曾伪装成「已更新」回旧版本号——0 行即冲突，异常触发整体回滚。
+            val rows = txn.update(
                 "artifacts",
                 buildJsonObject {
                     cmd.title?.let { put("title", it) }
@@ -875,6 +916,13 @@ class ResidualHandler(private val repo: BridgeRepositoryPort) {
                 "id = ? AND version = ?",
                 listOf(cmd.id, existingVersion),
             )
+            if (rows == 0) {
+                throw ActionException(
+                    "版本冲突：凭证已被其他端更新（expected_version 不匹配）",
+                    ActionErrorCode.VERSION_CONFLICT,
+                    hint = "重试前重拉 latest 快照（外层预检已回带 latest，本层为事务内防御收口）",
+                )
+            }
             if (bindBlock) {
                 // 编辑路径升格回填（fact §9.5-6）：block_id 入参走块侧单点写（同事务，幂等）
                 txn.rawUpdate(
@@ -1017,6 +1065,17 @@ class ResidualHandler(private val repo: BridgeRepositoryPort) {
         if (status in setOf("done", "archived", "melted")) {
             throw ActionException("终态块不可换乘（当前 $status）", ActionErrorCode.INVALID_REQUEST)
         }
+        // CAS（对齐 postpone 口径）：expectedVersion 显式给出时必须匹配当前版本
+        if (cmd.expectedVersion != null && cmd.expectedVersion != ((b["version"] as? JsonPrimitive)?.longOrNull ?: 0L)) {
+            throw ActionException(
+                "版本冲突：swap_block 已被其他端修改（expected_version 不匹配）",
+                ActionErrorCode.VERSION_CONFLICT,
+                data = buildJsonObject {
+                    put("code", "version_conflict")
+                    put("latest", b)
+                },
+            )
+        }
         val candidates = swapCandidatesFor(b)
         if (cmd.targetPlanId != null) {
             val picked = candidates.filter { it.id == cmd.targetPlanId }
@@ -1062,17 +1121,33 @@ class ResidualHandler(private val repo: BridgeRepositoryPort) {
 
     private suspend fun applySwap(b: JsonObject, candidate: app.shiguang.core.model.Plan): CommandResult {
         val id = (b["id"] as? JsonPrimitive)?.contentOrNull!!
-        repo.deleteBlock(id)
-        val nb = repo.addBlock(
-            buildJsonObject {
-                put("date", (b["date"] as? JsonPrimitive)?.contentOrNull!!)
-                put("start_min", (b["start_min"] as? JsonPrimitive)?.longOrNull!!)
-                put("end_min", (b["end_min"] as? JsonPrimitive)?.longOrNull!!)
-                candidate.id?.let { put("plan_id", it) }
-                (b["source"] as? JsonPrimitive)?.contentOrNull?.let { put("source", it) }
-                (b["status"] as? JsonPrimitive)?.contentOrNull?.let { put("status", it) }
-            },
-        )
+        val old = ScheduleBlock.fromMap(b)
+        val now = System.currentTimeMillis()
+        // 单事务重建（audit-hardening A5）：delete+insert 原子——中途失败整体回滚不丢原块；
+        // 块级字段（label/execution_quality/is_day_spark/is_celebration/postpone_count）随行保留。
+        val nb = repo.transaction { txn ->
+            txn.delete("schedule_blocks", where = "id = ?", args = listOf(id))
+            val block = ScheduleBlock(
+                id = repo.newId(),
+                date = old.date,
+                startMin = old.startMin,
+                endMin = old.endMin,
+                planId = candidate.id,
+                label = old.label,
+                source = old.source,
+                pinned = false,
+                status = old.status,
+                postponeCount = old.postponeCount,
+                executionQuality = old.executionQuality,
+                isDaySpark = old.isDaySpark,
+                isCelebration = old.isCelebration,
+                createdAt = now,
+                updatedAt = now,
+                version = 0,
+            )
+            txn.insert("schedule_blocks", block.toMap())
+            block.toMcpJson()
+        }
         return CommandResult(
             op = "swap_block",
             targetId = nb["id"]?.jsonPrimitive?.contentOrNull,
@@ -1105,7 +1180,9 @@ class ResidualHandler(private val repo: BridgeRepositoryPort) {
             return CommandResult(op = cmd.op, note = "当前电量非低档，无需降档重算")
         }
         val date = cmd.date ?: ScheduleDay.isoDate(ScheduleDay.scheduleDayOf(java.time.LocalDateTime.now(), wake))
-        val parsedDate = ScheduleDay.tryParseIsoDate(date)!!
+        if (cmd.date != null && ScheduleDay.tryParseIsoDate(date) == null) {
+            throw ActionException("date 非法：${cmd.date}（须 yyyy-MM-dd）", ActionErrorCode.INVALID_REQUEST)
+        }
         // 例外日（漫游）：fixed 全空（无固定占用墙；Dart suspended 分支镜像）
         val suspended = SettingsKeys.coversException(raw, date)
         val fixedOnDate = if (suspended) emptyList() else slotsOfJson(repo.fixedSlotsForDate(date)["on_date"])

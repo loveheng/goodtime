@@ -2,8 +2,8 @@
 dev-loop: lessons
 format: v1
 epic: global
-total-merged: 12
-last-merge: 2026-11-17
+total-merged: 13
+last-merge: 2026-12-27
 ---
 
 # lessons
@@ -70,7 +70,9 @@ RelayBinStale 二进制陈旧：现象: 注册回 400 INVALID_REQUEST "user_id r
 
 现象: debug-bridge.sh 报「发现不到调试桥（端口/token）」但 logcat 明有 listening 行 ➔ 根因: 原生宿主把 listening on 127.0.0.1:port 与 [debug-bridge][native] token= 分两行打，resolve_bridge 取最后一行只含 token 无端口→PORT 空 ➔ 规则: resolve_bridge 过滤改 token 与 127.0.0.1:port 同行（scripts/agent-tools/debug-bridge.sh）；回归=toolbox run debug-bridge state 返回 ok (Ref: native-migration)
 
-（空——2026-11-17 归并：Compose宿主主题缺失/debug-bridge-sh 双行拆分/debug-bridge-sh tap_bounds 物理像素口径 三条进正文；前次 2026-11-16：ComposeVmTest/ConscryptEdCurve/RelayBinStale）
+JVM测试·settle 阻塞求值死锁：现象: 全量 `./gradlew test` 40min+ 无输出假死，测试执行器 CPU≈1%（jstack 定位 SubpagesViewModelTest.prefs 字段级提交与已保存事件 settle 循环） | 根因: settle 的 cond 内 repo.settingsGet 是阻塞 JDBC 调用，直接在 runBlocking 主线程求值——与 IO 线程持 SQLite 连接锁的写入互等，主线程卡死后循环内 10s 超时检查永远执行不到，Gradle 单执行器串行导致后续全部测试类排队挂死 | 处置: settle 条件求值改 evalCond 助手——`withTimeout(200){ withContext(Dispatchers.IO){ cond() } }`，超时按未满足重试，主线程得以后退让调度推进打破死锁环，10s 上限可兑现 | 回归: 全量 test 收敛回分钟级；SubpagesViewModelTest 四用例全绿（撤 evalCond 硬超时即复现挂死） (Ref: native-migration·predictive 转场定版轮)
+
+（空——2026-12-27 归并：JVM测试 settle 阻塞求值死锁一条进正文；前次 2026-11-17 归并：Compose宿主主题缺失/debug-bridge-sh 双行拆分/debug-bridge-sh tap_bounds 物理像素口径 三条进正文；前次 2026-11-16：ComposeVmTest/ConscryptEdCurve/RelayBinStale）
 
 ## 待归并
 

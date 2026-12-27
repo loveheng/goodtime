@@ -47,7 +47,7 @@ class UpdateServiceTest {
     }
 
     private fun manifestJson(applicationId: String? = null, code: Long = 2): String = """
-        {"versionCode":$code,"versionName":"1.4.0","apkUrl":"http://x/y.apk","sha256":null,
+        {"versionCode":$code,"versionName":"1.4.0","apkUrl":"http://x/y.apk","sha256":"${"ab".repeat(32)}",
          ${if (applicationId != null) """"applicationId":"$applicationId",""" else ""}
          "config":{"announcement":"测试公告","announcementId":"a1","mcpInstructions":"远程指令","flags":{"k":true}}}
     """.trimIndent()
@@ -162,6 +162,79 @@ class UpdateServiceTest {
         }.exceptionOrNull()
         assertEquals("SHA-256 校验失败，安装包可能被篡改或下载不完整", e?.message)
         assertTrue(!File(tmp.root, "updates/update.apk.part").exists())
+        Unit
+    }
+
+    // ── A9 回归钉（audit-hardening P0）：sha256 必填 / 下载上限 / 残留清扫 ──
+
+    @Test
+    fun manifestSha256MissingRejected() {
+        val e = runCatching {
+            UpdateManifest.parse("""{"versionCode":2,"versionName":"1.4.0","apkUrl":"http://x/y.apk"}""")
+        }.exceptionOrNull()
+        assertEquals("清单格式错误：sha256 缺失（防篡改校验必填）", e?.message)
+    }
+
+    @Test
+    fun manifestSha256MalformedRejected() {
+        val e = runCatching {
+            UpdateManifest.parse("""{"versionCode":2,"versionName":"1.4.0","apkUrl":"http://x/y.apk","sha256":"abc123"}""")
+        }.exceptionOrNull()
+        assertEquals("清单格式错误：sha256 必须是 64 位十六进制", e?.message)
+    }
+
+    @Test
+    fun downloadRejectsOversizedContentLength() = runBlocking {
+        // 声明 1GB 的 Content-Length：修复前无预检（读体到谎报 EOF 才炸）；修复后
+        // 头部预检即拒，不进入读体（防灌爆盘）。
+        server.enqueue(MockResponse().setHeader("Content-Length", 999_999_999L))
+        val e = runCatching {
+            service.downloadApk(server.url("/y.apk").toString(), expectedSha256 = "ab".repeat(32))
+        }.exceptionOrNull()
+        assertTrue("e=${e?.message}", e?.message?.contains("下载上限") == true)
+        assertTrue(!File(tmp.root, "updates/update.apk.part").exists())
+        Unit
+    }
+
+    @Test
+    fun downloadSweepsStaleArtifacts() = runBlocking {
+        val updates = File(tmp.root, "updates")
+        File(updates, "update.apk.part").writeBytes("stale-part".toByteArray())
+        File(updates, "update-1111111111.apk").writeBytes("stale-apk".toByteArray())
+        File(updates, "keep.txt").writeBytes("keep".toByteArray())
+        val payload = "apk-payload-bytes".toByteArray()
+        val sha = MessageDigest.getInstance("SHA-256").digest(payload)
+            .joinToString("") { "%02x".format(it) }
+        server.enqueue(
+            MockResponse().setBody(okio.Buffer().write(payload)).setHeader("Content-Length", payload.size),
+        )
+        val file = service.downloadApk(server.url("/y.apk").toString(), expectedSha256 = sha)
+        assertTrue(!File(updates, "update.apk.part").exists())
+        assertTrue(!File(updates, "update-1111111111.apk").exists())
+        assertTrue(File(updates, "keep.txt").exists())
+        assertTrue(file.name.startsWith("update-") && file.readBytes().contentEquals(payload))
+        // 成品恰好一个（新下载取代旧成品，累积上限=1）
+        assertEquals(1, updates.listFiles()!!.filter { it.name.matches(Regex("update-\\d+\\.apk")) }.size)
+        Unit
+    }
+
+    @Test
+    fun downloadRejectsOversizedStreamWithoutContentLength() = runBlocking {
+        // chunked 无 Content-Length：预检不可用 → 流式计数第二道闸收口；失败不留 .part
+        val capped = UpdateService(
+            defaultSourceUrl = "",
+            readSavedSource = { null },
+            appPackage = null,
+            updatesDir = tmp.newFolder("updates-capped"),
+            maxApkBytes = 1000,
+        )
+        val payload = ByteArray(2000) { ('a' + (it % 26)).code.toByte() }
+        server.enqueue(MockResponse().setChunkedBody(okio.Buffer().write(payload), 512))
+        val e = runCatching {
+            capped.downloadApk(server.url("/y.apk").toString(), expectedSha256 = "ab".repeat(32))
+        }.exceptionOrNull()
+        assertTrue("e=${e?.message}", e?.message?.contains("下载上限") == true)
+        assertTrue(!File(tmp.root, "updates-capped/update.apk.part").exists())
         Unit
     }
 }

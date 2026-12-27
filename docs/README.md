@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-23
+updated: 2026-12-27
 ---
 
 # docs
@@ -19,6 +19,7 @@ updated: 2026-11-23
 - [collab-implementation.md](design/collab-implementation.md) —— 协同日程开发文档（设计稿的施工执行件：五阶段步骤表与验收线/Phase 0 契约冻结与十表 DDL/联调清单五项/单机 app 改造点汇总/里程碑甘特图，约 3 周单人量；2026-10-08 随九轮评审定稿）
 - [native-migration.md](design/native-migration.md) —— 转原生 Android 评估与迁移施工蓝图（代码资产实测分层/成本与机会成本/风险登记 R1–R8/启动判据 C1–C4/方案档位 B0–B3/阶段 P0–P5 与决策门 G0–G2/UI 保真四道工序与七个已知丢失点；2026-11-11 拍板走 B3 全量迁移）
 - [navigation-motion-redesign.md](design/navigation-motion-redesign.md) —— 页面切换动效重构设计（根因诊断/语义分层 Tab·Push·Overlay/美学与 HCI 六维评估/架构落点/参数规格/落地清单；hci-optimization epic 的动效语义与编排决策 SSOT；2026-11-23 拍板整体方案）
+- [audit-hardening.md](design/audit-hardening.md) —— 评估补强开发计划（2026-12-27 全项目评估的三批次路线：P0 正确性与安全热修/P1 健壮性与纪律偿还/P2 产品拍板项；批次理由与验收口径住本档，行动项台账=context/epics/audit-hardening/todos.md）
 
 ## project/
 

@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-10-07
+updated: 2026-12-27
 ---
 
 # 自更新与热更指南（拾光）
@@ -45,7 +45,7 @@ updated: 2026-10-07
   "versionCode": 3,
   "versionName": "1.1.0",
   "apkUrl": "https://gitee.com/<user>/<repo>/raw/master/updates/app-release.apk",
-  "sha256": "<apk 的 sha256，建议必填>",
+  "sha256": "<apk 的 sha256，必填：64 位十六进制（缺失或非法清单被拒，audit-hardening A9）>",
   "changelog": "修复文本分享丢失；新增热更体系",
   "config": {
     "announcement": "公告文本，可省略",
@@ -91,5 +91,5 @@ git add . && git commit && git push   # gitee raw 即时生效
 
 ## 安全提示
 
-- 清单与 APK 建议放同一可控源；`sha256` 校验已内置，**不要**留空发布
+- 清单与 APK 建议放同一可控源；`sha256` **必填**（2026-12-27 A9：缺失或非 64 位十六进制清单即拒，无校验下载路径已封死）
 - 更新源可随时在 app 内修改；发现源被污染立即换源并重置

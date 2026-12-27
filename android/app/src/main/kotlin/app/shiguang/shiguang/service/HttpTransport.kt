@@ -40,6 +40,9 @@ class HttpTransport(
     private val server: McpServer,
     /** 传输层鉴权（-32001 通道码不属内核；Dart McpServer.tokenProvider 对位）。 */
     private val tokenProvider: () -> String? = { null },
+    /** 慢速连接读超时（毫秒）：头部/体读取到点抛 SocketTimeoutException 即断连接，
+     *  防回环面被空连接永久占死 IO 线程（audit-hardening A7）。 */
+    private val soTimeoutMs: Int = SO_TIMEOUT_MS,
 ) {
 
     private var serverSocket: ServerSocket? = null
@@ -93,6 +96,9 @@ class HttpTransport(
     }
 
     private fun serve(client: Socket) {
+        // 慢速连接防线（audit-hardening A7）：读超时到点抛 SocketTimeoutException，
+        // 由 handle 兜底 catch 关连接——头部/体读取不再可无限期占住 IO 线程。
+        client.soTimeout = soTimeoutMs
         val reader = BufferedReader(InputStreamReader(client.inputStream, Charsets.UTF_8))
         // 请求行：POST /mcp HTTP/1.1
         val requestLine = reader.readLine() ?: return
@@ -103,11 +109,16 @@ class HttpTransport(
         }
         val method = parts[0]
         val path = parts[1]
-        // 头部（小写键）
+        // 头部（小写键）：条数与单行长度双上限，超限 431——防头部洪泛无界占用
         val headers = mutableMapOf<String, String>()
+        var headerCount = 0
         while (true) {
             val line = reader.readLine() ?: return
             if (line.isEmpty()) break
+            if (++headerCount > MAX_HEADER_COUNT || line.length > MAX_HEADER_LINE_CHARS) {
+                respondJson(client, 431, rpcError(ERR_INVALID_REQUEST, "请求头超限（条数 ≤$MAX_HEADER_COUNT，单行 ≤$MAX_HEADER_LINE_CHARS 字符）"))
+                return
+            }
             val idx = line.indexOf(':')
             if (idx > 0) headers[line.take(idx).trim().lowercase()] = line.substring(idx + 1).trim()
         }
@@ -135,7 +146,12 @@ class HttpTransport(
             respondJson(client, 405, rpcError(ERR_INVALID_REQUEST, "仅支持 POST /mcp（本服务不提供 SSE 长连接）"))
             return
         }
-        val body = readBody(reader, headers["content-length"])
+        val contentLength = headers["content-length"]
+        if ((contentLength?.toIntOrNull() ?: 0) > MAX_BODY_BYTES) {
+            respondJson(client, 413, rpcError(ERR_INVALID_REQUEST, "请求体超过上限（≤$MAX_BODY_BYTES 字节）"))
+            return
+        }
+        val body = readBody(reader, contentLength)
         if (body == null) {
             respondJson(client, 400, rpcError(ERR_PARSE, "缺少 Content-Length 的请求体"))
             return
@@ -194,6 +210,8 @@ class HttpTransport(
         403 -> "Forbidden"
         404 -> "Not Found"
         405 -> "Method Not Allowed"
+        413 -> "Payload Too Large"
+        431 -> "Request Header Fields Too Large"
         else -> "Internal Server Error"
     }
 
@@ -210,6 +228,14 @@ class HttpTransport(
         const val DEFAULT_PORT = 8765
         const val PATH_MCP = "/mcp"
         const val BACKLOG = 8
+
+        /** 回环面自设限额（127.0.0.1 设备级回环，同机 App 免权限可达；audit-hardening A7）。 */
+        const val MAX_BODY_BYTES = 1_000_000
+        const val MAX_HEADER_COUNT = 100
+        const val MAX_HEADER_LINE_CHARS = 16_384
+
+        /** 慢速连接读超时默认（毫秒）。 */
+        const val SO_TIMEOUT_MS = 10_000
         const val ERR_PARSE = -32700
         const val ERR_INVALID_REQUEST = -32600
 
