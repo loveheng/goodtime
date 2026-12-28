@@ -31,7 +31,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -82,11 +81,7 @@ fun RhythmSettingsPage(vm: SubpagesViewModel, modifier: Modifier = Modifier) {
         }
         Text(
             "没有固定安排是完全正常的（自由职业预设）",
-            style = if (ui.slots.isEmpty()) {
-                MaterialTheme.typography.bodySmall.copy(color = Color(palette.textSecondary))
-            } else {
-                MaterialTheme.typography.bodySmall.copy(color = Color(palette.textSecondary))
-            },
+            style = MaterialTheme.typography.bodySmall.copy(color = Color(palette.textSecondary)),
         )
         Spacer(Modifier.height(StScale.insetSm.dp))
         for (s in ui.slots) {
@@ -122,140 +117,141 @@ fun RhythmSettingsPage(vm: SubpagesViewModel, modifier: Modifier = Modifier) {
     if (showEditor) {
         FixedSlotEditorSheet(
             existing = editorSlot,
-            current = ui.slots,
             vm = vm,
             onDismiss = { showEditor = false },
         )
     }
 }
 
-/** 一周节奏单条编辑（§A：名称+ISO 星期多选+起止钟点；三校验内联不关 sheet）。 */
+/**
+ * 一周节奏单条编辑（§A：表单态↔内联时间选择态在 sheet 内原地切换，不另弹 Dialog；
+ * 三校验内联不关 sheet）。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FixedSlotEditorSheet(
     existing: FixedSlot?,
-    current: List<FixedSlot>,
     vm: SubpagesViewModel,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var weekdays by remember { mutableStateOf(existing?.weekdays?.toSet() ?: emptySet()) }
-    var startMin by remember {
-        mutableStateOf(existing?.startMin ?: (9 * 60))
-    }
-    var endMin by remember {
-        mutableStateOf(existing?.endMin?.let { it % 1440 } ?: (18 * 60))
-    }
-    var pickStart by remember { mutableStateOf(false) }
-    var pickEnd by remember { mutableStateOf(false) }
+    var startMin by remember { mutableStateOf(existing?.startMin ?: (9 * 60)) }
+    var endMin by remember { mutableStateOf(existing?.endMin?.let { it % 1440 } ?: (18 * 60)) }
+    var picking by remember { mutableStateOf<String?>(null) }
 
     ShiguangBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = StScale.insetXl.dp)
-                .padding(top = StScale.insetMd.dp, bottom = StScale.insetXl.dp),
-            verticalArrangement = Arrangement.spacedBy(StScale.insetMd.dp),
-        ) {
-            Text(
-                if (existing == null) "添加固定安排" else "编辑固定安排",
-                style = MaterialTheme.typography.titleLarge,
+        if (picking != null) {
+            val isStart = picking == "start"
+            InlineTimePick(
+                label = if (isStart) "开始时间" else "结束时间",
+                initialMinutes = if (isStart) startMin else endMin,
+                onCancel = { picking = null },
+                onConfirm = { minutes ->
+                    if (isStart) startMin = minutes else endMin = minutes
+                    picking = null
+                },
             )
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("名称（如「上班」「健身」）") },
-            )
-            Text("适用星期（可多选）")
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(StScale.insetXs.dp),
-                modifier = Modifier.fillMaxWidth(),
+        } else {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = StScale.insetXl.dp)
+                    .padding(top = StScale.insetMd.dp, bottom = StScale.insetXl.dp),
+                verticalArrangement = Arrangement.spacedBy(StScale.insetMd.dp),
             ) {
-                for (w in 1..7) {
-                    FilterChip(
-                        selected = weekdays.contains(w),
-                        onClick = { weekdays = if (weekdays.contains(w)) weekdays - w else weekdays + w },
-                        label = { Text(WEEKDAY_NAMES[w]) },
-                        modifier = Modifier.weight(1f),
+                Text(
+                    if (existing == null) "添加固定安排" else "编辑固定安排",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("名称（如「上班」「健身」）") },
+                )
+                Text("适用星期（可多选）")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(StScale.insetXs.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    for (w in 1..7) {
+                        FilterChip(
+                            selected = weekdays.contains(w),
+                            onClick = { weekdays = if (weekdays.contains(w)) weekdays - w else weekdays + w },
+                            label = { Text(WEEKDAY_NAMES[w]) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Row {
+                    ListItem(
+                        modifier = Modifier.weight(1f).clickableRow { picking = "start" },
+                        headlineContent = { Text("开始") },
+                        supportingContent = { Text(ScheduleDay.clockOf(startMin)) },
+                    )
+                    ListItem(
+                        modifier = Modifier.weight(1f).clickableRow { picking = "end" },
+                        headlineContent = { Text("结束") },
+                        supportingContent = { Text(ScheduleDay.clockOf(endMin)) },
                     )
                 }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        // 三校验内联（§A：SnackBar 后不关 sheet——Dart 同构）
+                        val error = SettingsEditorValidation.validateFixedSlot(name, weekdays, startMin, endMin)
+                        if (error != null) {
+                            vm.notifyValidation(error)
+                            return@Button
+                        }
+                        vm.saveFixedSlot(
+                            FixedSlot(
+                                id = existing?.id,
+                                name = name.trim(),
+                                weekdays = weekdays.sorted(),
+                                startMin = startMin,
+                                endMin = endMin,
+                            ),
+                        )
+                        onDismiss()
+                    },
+                ) { Text("保存") }
             }
-            Row {
-                ListItem(
-                    modifier = Modifier.weight(1f).clickableRow { pickStart = true },
-                    headlineContent = { Text("开始") },
-                    supportingContent = { Text(ScheduleDay.clockOf(startMin)) },
-                )
-                ListItem(
-                    modifier = Modifier.weight(1f).clickableRow { pickEnd = true },
-                    headlineContent = { Text("结束") },
-                    supportingContent = { Text(ScheduleDay.clockOf(endMin)) },
-                )
-            }
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    // 三校验内联（§A：SnackBar 后不关 sheet——Dart 同构）
-                    if (name.trim().isEmpty()) {
-                        vm.notifyValidation("名称不能为空")
-                        return@Button
-                    }
-                    if (weekdays.isEmpty()) {
-                        vm.notifyValidation("至少选一个适用星期")
-                        return@Button
-                    }
-                    if (endMin <= startMin) {
-                        vm.notifyValidation("结束须晚于开始")
-                        return@Button
-                    }
-                    vm.saveFixedSlot(
-                        FixedSlot(
-                            id = existing?.id,
-                            name = name.trim(),
-                            weekdays = weekdays.sorted(),
-                            startMin = startMin,
-                            endMin = endMin,
-                        ),
-                    )
-                    onDismiss()
-                },
-            ) { Text("保存") }
         }
-    }
-    if (pickStart) {
-        TimePickDialog(
-            initialMinutes = startMin,
-            onDismiss = { pickStart = false },
-            onConfirm = { startMin = it; pickStart = false },
-        )
-    }
-    if (pickEnd) {
-        TimePickDialog(
-            initialMinutes = endMin,
-            onDismiss = { pickEnd = false },
-            onConfirm = { endMin = it; pickEnd = false },
-        )
     }
 }
 
-/** TimePicker 弹框（分钟数出入）。 */
+/** 内联时间选择（sheet 内原地切换态，确定/取消回到表单）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TimePickDialog(
+private fun InlineTimePick(
+    label: String,
     initialMinutes: Int,
-    onDismiss: () -> Unit,
+    onCancel: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
     val state = rememberTimePickerState(initialHour = initialMinutes / 60, initialMinute = initialMinutes % 60)
-    TimePickerDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("选择时间") },
-        confirmButton = { Button(onClick = { onConfirm(state.hour * 60 + state.minute) }) { Text("确定") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("取消") } },
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = StScale.insetXl.dp)
+            .padding(top = StScale.insetMd.dp, bottom = StScale.insetXl.dp),
+        verticalArrangement = Arrangement.spacedBy(StScale.insetMd.dp),
     ) {
+        Text(label, style = MaterialTheme.typography.titleLarge)
         TimePicker(state = state)
+        Row(horizontalArrangement = Arrangement.spacedBy(StScale.insetSm.dp)) {
+            androidx.compose.material3.TextButton(
+                modifier = Modifier.weight(1f),
+                onClick = onCancel,
+            ) { Text("取消") }
+            Button(
+                modifier = Modifier.weight(1f),
+                onClick = { onConfirm(state.hour * 60 + state.minute) },
+            ) { Text("确定") }
+        }
     }
 }
 

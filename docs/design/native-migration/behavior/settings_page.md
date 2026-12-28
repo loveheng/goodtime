@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-15
+updated: 2026-12-28
 ---
 
 # 行为清单 · settings_page（设置主页，N8a 施工输入，待人工过目）
@@ -31,6 +31,8 @@ updated: 2026-11-15
 
 ## §B 页骨架（目录形态，ListView padding 16）
 
+卡内行统一走透明容器（FlatListItem = `ListItem` + `ListItemDefaults.colors(containerColor = Transparent)`）：M3 `Card` 默认 `surfaceContainerHighest`、`ListItem` 默认 `surface`，深色下差两档会渲染出「卡中卡」凹陷行底块；拍平后一张卡只留一层圆角盒 + 无底色行，分组标题与分隔线仅保留语义所需，不额外嵌套。静态钉 = `SettingsLayoutSpecTest`。
+
 | 行 | 口径 |
 |---|---|
 | AI 建议区 | 非空显现：Card surfaceContainerHighest+「AI 建议（待你决断）」titleSmall+逐条 ListTile（lightbulb_outline leading；title「建议修改「key」」；subtitle 建议值非空=「建议值：v\n原因：r」否则「原因：r」isThreeLine；trailing=采纳 check_circle_outline（有建议值时）+忽略 close） |
@@ -38,12 +40,10 @@ updated: 2026-11-15
 | 忽略 | 按 id 移除建议条目（无 SnackBar） |
 | 移除通道 | settingsGet→JSON 过滤→settingsSet 回写（采纳/忽略共用） |
 | 作息边界 | Card：起床/睡觉双列 ListTile（subtitle clockOf fontSize 20）→ showTimePicker → update_settings{wake_time|sleep_time 分钟数}（引导①必填项的日常微调口） |
-| 入口行三枚 | Card（bottom 4）ListTile leading 22+title+subtitle+chevron_right 20 textSecondary：一周节奏 view_week_outlined「有固定安排的时段」/假期与出行 beach_access_outlined「例外日：期间挂起工作节奏」/排程偏好 tune「粒度/排量/填充率/我的偏好」→ 各子页路由 |
-| 外观三档 | SegmentedButton 跟随系统/浅色/深色 → update_settings{theme_mode}（uiOnly 键） |
-| 更新区 | Card：「应用更新」+检查更新 ListTile（system_update_alt「应用内自更新 + 远程公告/MCP 指令热更」chevron）→ Update 路由；公告非空=campaign_outlined 18+bodySmall 行（N8a 挂账） |
-| 协同区 | 「协同」+协同账号入口行（account_circle_outlined；摘要两态；N8a 静态面挂账）→ Account 路由 |
-| 数据出口 | Card「数据出口」+「导出 JSON（全量）」ListTile（ios_share「计划/一周节奏/日程块/设置，本地持有随导随走」）→ exportAll 六键（plans/fixed_slots/schedule_blocks/backgrounds/artifacts/app_settings）+exported_at → AlertDialog 全量 JSON（SelectableText 11pt 单滚）+复制全部（Clipboard+pop+「已复制到剪贴板」）/关闭——**Kotlin 端口缺 exportAll：N8a 补（Expand：plans/fixed_slots/schedule_blocks/backgrounds/artifacts/app_settings 全 query+exported_at）** |
-| 关于+调试菜单 | Card 整卡 GestureDetector opaque 长按（真机容错：标题小目标被滚动抢手势）→「用户本地持有的日程台账。」11pt textSecondary；长按=ModalBottomSheet「调试菜单」w600 居中+MCP 调试服务行（developer_mode；subtitle running?「运行中 · 端口 N」:「未运行（仅 loopback，内部调试用）」——**MCP HTTP 回环调试面 Kotlin 化随 mcp 子页轮，N8a subtitle 静态「未运行（仅 loopback，内部调试用）」挂账**）→ McpDebug 路由 |
+| 入口行三枚 | 合并为单张 Card 内三行 ListTile leading 22+title+subtitle+chevron_right 20 textSecondary：一周节奏 view_week_outlined「有固定安排的时段」/假期与出行 beach_access_outlined「例外日：期间挂起工作节奏」/排程偏好 tune「粒度/排量/填充率/我的偏好」→ 各子页路由 |
+| 外观与导航 | 同一张 Card 单节「外观与导航」、无内部分隔：SegmentedButton 跟随系统/浅色/深色 → update_settings{theme_mode}（uiOnly 键）+「下滑时隐藏导航栏」Switch → update_settings{nav_auto_hide}（uiOnly 键，默认关=常驻） |
+| 协同区 | 「协同」+协同账号入口行（account_circle_outlined；摘要两态；N8a 静态面挂账）→ Account 路由；受 RELAY_BASE_URL 门禁，未配置不露脸（D27） |
+| 应用·数据·关于合卡 | 单张 Card 整卡 opaque 长按（真机容错：标题小目标被滚动抢手势，长按=调试菜单→McpDebug 路由）内依次：检查更新 ListTile（system_update_alt「应用内自更新 + 远程公告/MCP 指令热更」chevron→Update 路由）；公告非空=campaign_outlined 18+bodySmall 行；导出 JSON（全量）ListTile（ios_share「计划/一周节奏/日程块/设置，本地持有随导随走」→exportAll 六键 plans/fixed_slots/schedule_blocks/backgrounds/artifacts/app_settings+exported_at → AlertDialog 全量 JSON+复制全部/关闭）；细分隔+「关于」+「用户本地持有的日程台账。」11pt textSecondary。长按=ModalBottomSheet「调试菜单」w600 居中+MCP 调试服务行（developer_mode；subtitle running?「运行中 · 端口 N」:「未运行（仅 loopback，内部调试用）」——**MCP HTTP 回环调试面 Kotlin 化随 mcp 子页轮，N8a subtitle 静态「未运行（仅 loopback，内部调试用）」挂账**） |
 
 ## §C 架构接线（N8a）
 

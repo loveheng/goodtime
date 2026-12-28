@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # 拾光（shiguang）——MCP 日程 app 设计
@@ -419,7 +419,8 @@ update_plan：spec="2026-11-20 期末考试，共 3 科：高等数学、大学�
 
 | 密钥安全区存量处置（D11） | **C 不迁移**（2026-11-15 用户裁决）：flutter_secure_storage v11（Tink）与 Kotlin AndroidSecretStore（EncryptedSharedPreferences）不同源，P5 切包不写迁移代码——存量 MSK/身份私钥作废，协同面重置（重登录/重注册，本地 collab 密文族随 identity 作废）；§5.3「MSK 对用户全程无感」在迁移窗一次性破例，P5 收尾清单承载重置引导；否决备选：A 桥迁（MethodChannel 同进程内存传递→Keystore 封装→哈希对账删旧，格式解耦但多一套一次性桥接面）、B Kotlin 直解 v11 文件格式（实现细节耦合无契约，升版即碎）。**已执行（2026-11-17 P5 切包）**：存量 MSK/身份私钥随 flutter_secure_storage 退役物理离场（Dart 侧删除，备份 /tmp/p5-dart-retirement-backup-20261117.tar.gz 不回灌）；新 KeyStore 独立文件首启即未登录态，协同面走门禁（D27：null 不显示入口）→ 重登录/重注册引导即首次使用路径；发布说明留痕=本行 + native-migration devlog |
 
-| delete_plan 级联补全（audit-hardening A3） | P2 迁移缺口修复+既有拍板补实现（2026-12-27 用户四段方案定稿：方案 A 补全级联 + 子树整体删除）：delete_plan 单事务级联（repo.transaction，提交即 bumpRevision）=①子树计划叶先删除（本计划+递归子树，parent_id 自引用 FK 安全；内存建树递归全子树——遍历复用 §399 PlanTree 模式但删除语义不设其 ≤3 校验上限）②子树内 backgrounds 销毁（§391 拍板，外键 NO ACTION 护栏保留，否决 DDL CASCADE 裁决不破）③子树内 artifacts detach（plan_id→NULL+version+1，§392 拍板，凭证保留）④子树内 blocks 解绑（plan_id→NULL+version+1，块自持 label 可读、plan 回落清单态，与 §293 熔断「plan 自然回落」同构）；fixed_slots 与计划零引用不涉（取证：FixedSlot 无 plan 字段）；DeletePlanCascadeTest 钉四面级联+无关计划不波及+not_found；API 面零变更（端口/命令形状/工具面不动），CommandResult.data 附 deleted_plans 计数 |
+| delete_plan 级联补全（audit-hardening A3） | P2 迁移缺口修复+既有拍板补实现（2026-12-27 用户四段方案定稿：方案 A 补全级联 + 子树整体删除）：delete_plan 单事务级联（repo.transaction，提交即 bumpRevision）=①子树计划叶先删除（本计划+递归子树，parent_id 自引用 FK 安全；内存建树递归全子树——遍历复用 §399 PlanTree 模式但删除语义不设其 ≤3 校验上限）②子树内 backgrounds 销毁（§391 拍板，外键 NO ACTION 护栏保留，否决 DDL CASCADE 裁决不破）③子树内 artifacts detach（plan_id→NULL+version+1，§392 拍板，凭证保留）④子树内 blocks 解绑（plan_id→NULL+version+1，块自持 label 可读、plan 回落清单态，与 §293 熔断「plan 自然回落」同构）；fixed_slots 与计划零引用不涉（取证：FixedSlot 无 plan 字段）；DeletePlanCascadeTest 钉四面级联+无关计划不波及+not_found；API 面零变更（端口/命令形状/工具面不动），CommandResult.data 附 deleted_plans 计数
+| 转场前景零叠影系统性收口（hci-optimization） | 2026-12-28 用户报「设置→日程切换过渡有残影」并要求系统性解决（否决逐次归因打补丁）。实证 `transition-frames.py`（`animator_duration_scale=10` 慢放抓帧+墨量）：Crossfade 中间帧墨量 0.1204 > 两页各自 0.0575/0.0773=双页前景叠加，顺序淡变版 0.0081=零重叠。四层收口：①实证层脚本 ②不变量层 `NavTransitionSpec.overlapGuard()` 四选一（SEQUENTIAL_FADE/TARGET_COVER/ZERO_ALPHA_COVER/SNAP）+ `NavMotionSpecTest` 160 组全组合矩阵与反例钉 ③归族层 `ShellRouteFamily` 单源 + 与 `ShiguangTopBars.routeKeys` 联合对拍（`ShellRouteFamilySpecTest`）④Tab 改 120ms 顺序淡变、顶栏同步且时长对齐 `navTabFadeMs`（150→120）消 chrome 错位；推翻 11-23 第二轮「Tab 改 Crossfade」子项（「短时拆分闪屏」经真机证伪）。ADR=decisions.md「系统性收口轮」，SSOT=`navigation-motion-redesign.md`、`ui-design.md` §3.3 |
 
 ## 12. 复用清单（自拾贝 goodshare，2026-10-05 全仓盘点校准）
 

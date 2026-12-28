@@ -27,7 +27,8 @@ import app.shiguang.shiguang.ui.theme.ShiguangMotion
  * 转场（hci-optimization，ui-design §3.3）：决策逻辑全在 [ShiguangNavMotion]（纯 JVM 可测），
  * 本件只把 [NavTransitionSpec] 翻译成 Compose 转场。**位移恒由 target 页执行**，顺应
  * NavHost「进入页恒在顶层」渲染序——不设 zIndex（公开 API 无此参数，强改 root Modifier.zIndex
- * 会在 saveState/多栈切换生竞态）。四类 lambda + 两类 predictive lambda 各自按场景调用语义层。
+ * 会在 saveState/多栈切换生竞态）。Tab 平级切走顺序淡变（旧页先退出、新页后进入，
+ * 前景零重叠消残影）。四类 lambda + 两类 predictive lambda 各自按场景调用语义层。
  */
 @Composable
 fun ShiguangNavHost(
@@ -40,11 +41,17 @@ fun ShiguangNavHost(
     val curve = ShiguangMotion.emphasizedDecelerate
 
     fun tweenSpec(ms: Int): FiniteAnimationSpec<IntOffset> = tween(ms, easing = curve)
-    fun alphaSpec(ms: Int) = tween<Float>(ms, easing = curve)
+    fun alphaSpec(ms: Int, delayMs: Int = 0) = tween<Float>(ms, delayMillis = delayMs, easing = curve)
 
     // 每个转场 lambda 的 Enter/Exit 都由语义层决策；offset 比例取目标页宽度。
+    // Tab 顺序淡变：exit 无延迟在 [0, fadeDurationMs] 先淡出，enter 经 tween delayMillis
+    // 在 [enterDelayMs, durationMs] 后淡入——两页前景永不共存，消「设置→日程」残影。
     fun enterFor(spec: NavTransitionSpec): EnterTransition {
-        val fade = if (spec.targetFadeIn) fadeIn(alphaSpec(spec.durationMs)) else EnterTransition.None
+        val fade = if (spec.targetFadeIn) {
+            fadeIn(alphaSpec(spec.fadeDurationMs, spec.enterDelayMs))
+        } else {
+            EnterTransition.None
+        }
         val slide = when (spec.targetSlide) {
             TargetSlide.FROM_RIGHT -> slideInHorizontally(tweenSpec(spec.durationMs)) { (it * spec.targetSlideFraction).toInt() }
             TargetSlide.FROM_LEFT -> slideInHorizontally(tweenSpec(spec.durationMs)) { (-it * spec.targetSlideFraction).toInt() }
@@ -54,7 +61,7 @@ fun ShiguangNavHost(
     }
 
     fun exitFor(spec: NavTransitionSpec): ExitTransition =
-        if (spec.initialFadeOut) fadeOut(alphaSpec(spec.durationMs), targetAlpha = spec.initialAlpha)
+        if (spec.initialFadeOut) fadeOut(alphaSpec(spec.fadeDurationMs), targetAlpha = spec.initialAlpha)
         else ExitTransition.None
 
     fun specFor(from: NavBackStackEntry?, to: NavBackStackEntry?, isPop: Boolean, isPredictive: Boolean): NavTransitionSpec =

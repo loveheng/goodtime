@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-23
+updated: 2026-12-28
 ---
 
 # 页面切换动效重构设计
@@ -46,7 +46,7 @@ updated: 2026-11-23
 
 | 语义 | 触发 | 动效 | 参数 |
 |---|---|---|---|
-| 平级切换 Tab | 底部三 Tab | **Crossfade（新页 `fadeIn` + 旧页同步 `fadeOut`）**，零位移，不拆成先后两段 | 120ms 同时进行；两页同色背景（`#141218`），短暂 alpha 叠加近乎无脏污，且规避「旧页盖新页 150ms」的延迟感 |
+| 平级切换 Tab | 底部三 Tab | **顺序淡变（旧页先 `fadeOut` 至背景、新页后 `fadeIn`，两页前景零时间重叠）**，零位移 | 总 120ms 分两半程：旧页 0–60ms 淡出、新页 60–120ms 淡入；同色背景恒定无闪屏，规避 Crossfade 半透明前景叠加的「设置→日程」残影（2026-12-28 真机确认回改，见 §风险） |
 | 层级下钻 Push/Pop | 子路由 `navigate()` / `popBackStack()` | **位移恒由 target 页执行**（顺应进入页在顶层）：Push=新页自右滑入 + 旧页原地微暗淡出；Pop=上一页自左滑入覆盖当前页 + 当前页原地淡出。不碰 zIndex | 220ms，曲线 `emphasizedDecelerate = Cubic(0.05,0.7,0.1,1)`（长尾、响应跟手），位移约 30% 屏宽 |
 | 浮层 Overlay | sheet / dialog | 保持系统内建，不与页面转场并发 | 系统默认 |
 
@@ -105,7 +105,7 @@ chrome 编排：顶部大标题**纯 fade 150ms**（无位移、无收展，尊�
 
 ## 风险与边界
 
-- **Crossfade 半透明叠加**：Tab 120ms 同时淡入淡出，两页短暂半透明共存；本项目所有页面同色背景（`#141218`）且大标题已抽离 Shell，预期无脏污，但需真机确认。
+- **Crossfade 半透明叠加（2026-12-28 真机确认失败并系统性收口）**：原 Tab 120ms 同时淡入淡出，两页前景短暂半透明共存；虽同色背景（`#141218`）且大标题已抽离 Shell，但「设置→日程」实测见旧页内容残影。实证：`scripts/agent-tools/transition-frames.py` 以 `animator_duration_scale=10` 慢放抓中间帧，Crossfade 中间帧墨量 0.1204 > 两页各自 0.0575/0.0773（双页前景叠加），顺序淡变版降至 0.0081（零重叠）。回改=Tab 改顺序淡变（旧页 0–60ms 先淡出、新页 60–120ms 后淡入），顶栏同步顺序淡变且时长对齐 `navTabFadeMs`（150→120）消 chrome 错位；总时长 120ms 与零位移不变，同色背景恒定故无闪屏。系统性收口：`NavTransitionSpec.overlapGuard()` 把「前景零叠影」形式化为四选一不变量（`NavMotionSpecTest` 160 组全组合 + 反例钉）、`ShellRouteFamily` 收口归族并与顶栏表联合对拍（`ShellRouteFamilySpecTest`）；ADR 见 decisions.md「系统性收口轮」。
 - **target 位移的语义正确性**：Push/Pop 位移恒由 target 执行，须靠 `NavMotionSpecTest` 覆盖 Push/Pop 两向，防方向镜像写反。
 - **Predictive Back 分派表维护成本**：2.10 的 predictive transition 只能在 NavHost 级配置，新增页面须同步更新分派表——这是库限制（destination 级字段 internal 未开放），非本方案引入；分派逻辑与页面自行声明共用 `ShiguangNavMotion` 同一份规则防漂移。
 - **Predictive 转场的连续性**：Seekable 由手势 progress 驱动，任何 `delayMillis` 都会造成「先不动后跳变」的不跟手——只写纯连续位移（2026-11-23 拍板后 fade 已整体移除，见 §2.10 覆盖式零 alpha），并在真机慢速手势下专测。

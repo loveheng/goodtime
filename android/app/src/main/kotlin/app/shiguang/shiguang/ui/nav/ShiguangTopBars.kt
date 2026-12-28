@@ -55,6 +55,9 @@ object ShiguangTopBars {
 
     private const val ROUTE_PREFIX = "app.shiguang.shiguang.ui.nav.ShiguangRoute."
 
+    /** 顶栏表登记的全部路由主名（供归族层联合对拍，新增路由须同步 ShellRouteFamily）。 */
+    val routeKeys: Set<String> get() = TABLE.keys
+
     private val TABLE = mapOf(
         KEY_TAB_TODAY to ShellTopBarSpec(KEY_TAB_TODAY, ShellTopBarKind.TAB, "日程"),
         KEY_TAB_PLANS to ShellTopBarSpec(KEY_TAB_PLANS, ShellTopBarKind.TAB, "清单"),

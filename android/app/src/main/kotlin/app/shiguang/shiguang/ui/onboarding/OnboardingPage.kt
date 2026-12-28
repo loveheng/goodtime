@@ -82,20 +82,28 @@ fun OnboardingPage(
             .verticalScroll(rememberScrollState())
             .padding(StUi.onboardingInsetDp.dp),
     ) {
-        Text("拾光", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "拾光",
+            style = MaterialTheme.typography.headlineMedium,
+            color = Color(palette.textPrimary),
+        )
         Spacer(Modifier.height(StScale.insetXs.dp))
-        Text("第 ${step + 1} 步，共 4 步", style = MaterialTheme.typography.bodySmall)
+        Text(
+            "第 ${step + 1} 步，共 4 步",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(palette.textSecondary),
+        )
         Spacer(Modifier.height(StUi.onboardingGapLgDp.dp))
         Column(Modifier.weight(1f)) {
             when (step) {
-                0 -> StepSchedule(wake, sleep, palette.textSecondary) { timePickKey = it }
-                1 -> StepRhythm(preset) { preset = it }
+                0 -> StepSchedule(wake, sleep, palette.textPrimary, palette.textSecondary) { timePickKey = it }
+                1 -> StepRhythm(preset, palette.textPrimary) { preset = it }
                 2 -> StepPreference(
-                    minBlock, dailyLimit, palette.textSecondary,
+                    minBlock, dailyLimit, palette.textPrimary, palette.textSecondary,
                     onMinBlock = { minBlock = it },
                     onDailyLimit = { dailyLimit = it },
                 )
-                else -> StepProfile(identityPrompt, userRules, palette.textSecondary,
+                else -> StepProfile(identityPrompt, userRules, palette.textPrimary, palette.textSecondary,
                     onIdentity = { identityPrompt = it },
                     onRules = { userRules = it },
                 )
@@ -143,12 +151,13 @@ fun OnboardingPage(
 
 /** ① 作息边界：「几点起床？几点睡觉？」+「一切安排以此为界」；双时间卡。 */
 @Composable
-private fun StepSchedule(wake: Int, sleep: Int, textSecondary: Long, onPick: (String) -> Unit) {
+private fun StepSchedule(wake: Int, sleep: Int, textPrimary: Long, textSecondary: Long, onPick: (String) -> Unit) {
     Column {
         Text(
             "几点起床？几点睡觉？",
             fontSize = StUi.stepTitleTextSp.sp,
             fontWeight = FontWeight.Bold,
+            color = Color(textPrimary),
         )
         Text("一切安排以此为界", color = Color(textSecondary))
         Spacer(Modifier.height(StUi.onboardingGapLgDp.dp))
@@ -177,12 +186,13 @@ private fun TimeCard(label: String, minutes: Int, onPick: () -> Unit) {
 
 /** ② 一周节奏：三预设单选卡；自由职业注「没有固定安排是完全正常的」。 */
 @Composable
-private fun StepRhythm(selected: String?, onSelect: (String) -> Unit) {
+private fun StepRhythm(selected: String?, textPrimary: Long, onSelect: (String) -> Unit) {
     Column {
         Text(
             "一周里哪些时间是有固定安排的？",
             fontSize = StUi.stepTitleTextSp.sp,
             fontWeight = FontWeight.Bold,
+            color = Color(textPrimary),
         )
         Spacer(Modifier.height(StUi.onboardingGapLgDp.dp))
         for ((name, note) in listOf(
@@ -207,14 +217,15 @@ private fun StepRhythm(selected: String?, onSelect: (String) -> Unit) {
 private fun StepPreference(
     minBlock: Int,
     dailyLimit: Int,
+    textPrimary: Long,
     textSecondary: Long,
     onMinBlock: (Int) -> Unit,
     onDailyLimit: (Int) -> Unit,
 ) {
     Column {
-        Text("排程偏好", fontSize = StUi.stepTitleTextSp.sp, fontWeight = FontWeight.Bold)
+        Text("排程偏好", fontSize = StUi.stepTitleTextSp.sp, fontWeight = FontWeight.Bold, color = Color(textPrimary))
         Spacer(Modifier.height(StUi.onboardingGapLgDp.dp))
-        Text("最小块粒度")
+        Text("最小块粒度", color = Color(textPrimary))
         Spacer(Modifier.height(StScale.insetSm.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             for ((i, v) in listOf(15, 30, 60).withIndex()) {
@@ -226,7 +237,7 @@ private fun StepPreference(
             }
         }
         Spacer(Modifier.height(StUi.onboardingGapLgDp.dp))
-        Text("单日新增排量上限：$dailyLimit 项")
+        Text("单日新增排量上限：$dailyLimit 项", color = Color(textPrimary))
         Slider(
             value = dailyLimit.toFloat(),
             onValueChange = { onDailyLimit(it.toInt()) },
@@ -245,19 +256,20 @@ private fun StepPreference(
 private fun StepProfile(
     identity: String,
     rules: String,
+    textPrimary: Long,
     textSecondary: Long,
     onIdentity: (String) -> Unit,
     onRules: (String) -> Unit,
 ) {
     Column {
-        Text("关于你", fontSize = StUi.stepTitleTextSp.sp, fontWeight = FontWeight.Bold)
+        Text("关于你", fontSize = StUi.stepTitleTextSp.sp, fontWeight = FontWeight.Bold, color = Color(textPrimary))
         Spacer(Modifier.height(StScale.insetXs.dp))
         Text(
             "这两项是 AI 排程的地基，建议填一下；可稍后在「设置」页随时修改。",
             color = Color(textSecondary),
         )
         Spacer(Modifier.height(StUi.onboardingGapLgDp.dp))
-        Text("身份画像（系统提示词）", fontWeight = FontWeight.SemiBold)
+        Text("身份画像（系统提示词）", fontWeight = FontWeight.SemiBold, color = Color(textPrimary))
         Spacer(Modifier.height(StUi.onboardingGapXsDp.dp))
         TextField(
             value = identity,
@@ -273,7 +285,7 @@ private fun StepProfile(
             },
         )
         Spacer(Modifier.height(StUi.onboardingGapLgDp.dp))
-        Text("我的偏好（自然语言）", fontWeight = FontWeight.SemiBold)
+        Text("我的偏好（自然语言）", fontWeight = FontWeight.SemiBold, color = Color(textPrimary))
         Spacer(Modifier.height(StUi.onboardingGapXsDp.dp))
         TextField(
             value = rules,

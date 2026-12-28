@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -118,7 +117,7 @@ fun ExceptionsSettingsPage(vm: SubpagesViewModel, modifier: Modifier = Modifier)
     }
 }
 
-/** 例外日单条编辑（§B：起止日期+标签；单校验内联不关 sheet）。 */
+/** 例外日单条编辑（§B：表单态↔内联日期选择态在 sheet 内原地切换，不另弹 Dialog；单校验内联不关 sheet）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExceptionEditorSheet(
@@ -131,103 +130,111 @@ private fun ExceptionEditorSheet(
     var start by remember { mutableStateOf(existing?.start?.let { ScheduleDay.tryParseIsoDate(it) } ?: today) }
     var end by remember { mutableStateOf(existing?.end?.let { ScheduleDay.tryParseIsoDate(it) } ?: today) }
     var label by remember { mutableStateOf(existing?.label ?: "") }
-    var pickStart by remember { mutableStateOf(false) }
-    var pickEnd by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<String?>(null) }
 
     ShiguangBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = StScale.insetXl.dp)
-                .padding(top = StScale.insetMd.dp, bottom = StScale.insetXl.dp),
-            verticalArrangement = Arrangement.spacedBy(StScale.insetMd.dp),
-        ) {
-            Text(
-                if (existing == null) "添加假期与出行" else "编辑假期与出行",
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Row {
-                ListItem(
-                    modifier = Modifier.weight(1f).clickableRow { pickStart = true },
-                    headlineContent = { Text("从") },
-                    supportingContent = { Text(ScheduleDay.isoDate(start)) },
-                )
-                ListItem(
-                    modifier = Modifier.weight(1f).clickableRow { pickEnd = true },
-                    headlineContent = { Text("到") },
-                    supportingContent = { Text(ScheduleDay.isoDate(end)) },
-                )
-            }
-            OutlinedTextField(
-                value = label,
-                onValueChange = { label = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("标签（如「云南行」「春节」）") },
-            )
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    // 单校验内联（§B：结束日期须不早于开始——SnackBar 后不关 sheet）
-                    if (ScheduleDay.isoDate(end) < ScheduleDay.isoDate(start)) {
-                        vm.notifyValidation("结束日期须不早于开始")
-                        return@Button
-                    }
-                    val next = ExceptionWindow(
-                        start = ScheduleDay.isoDate(start),
-                        end = ScheduleDay.isoDate(end),
-                        label = label.trim().ifEmpty { null },
-                    )
-                    // 整列替换：current−替换项+新项（Dart _edit 镜像）
-                    vm.saveExceptions(current.filter { it != existing && it != next } + next)
-                    onDismiss()
+        if (picking != null) {
+            val isStart = picking == "start"
+            InlineDatePick(
+                label = if (isStart) "开始日期" else "结束日期",
+                initial = if (isStart) start else end,
+                onCancel = { picking = null },
+                onConfirm = { date ->
+                    if (isStart) start = date else end = date
+                    picking = null
                 },
-            ) { Text("保存") }
+            )
+        } else {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = StScale.insetXl.dp)
+                    .padding(top = StScale.insetMd.dp, bottom = StScale.insetXl.dp),
+                verticalArrangement = Arrangement.spacedBy(StScale.insetMd.dp),
+            ) {
+                Text(
+                    if (existing == null) "添加假期与出行" else "编辑假期与出行",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Row {
+                    ListItem(
+                        modifier = Modifier.weight(1f).clickableRow { picking = "start" },
+                        headlineContent = { Text("从") },
+                        supportingContent = { Text(ScheduleDay.isoDate(start)) },
+                    )
+                    ListItem(
+                        modifier = Modifier.weight(1f).clickableRow { picking = "end" },
+                        headlineContent = { Text("到") },
+                        supportingContent = { Text(ScheduleDay.isoDate(end)) },
+                    )
+                }
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("标签（如「云南行」「春节」）") },
+                )
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        // 单校验内联（§B：结束日期须不早于开始——SnackBar 后不关 sheet）
+                        val startIso = ScheduleDay.isoDate(start)
+                        val endIso = ScheduleDay.isoDate(end)
+                        val error = SettingsEditorValidation.validateExceptionWindow(startIso, endIso)
+                        if (error != null) {
+                            vm.notifyValidation(error)
+                            return@Button
+                        }
+                        val next = ExceptionWindow(
+                            start = startIso,
+                            end = endIso,
+                            label = label.trim().ifEmpty { null },
+                        )
+                        // 整列替换：current−替换项+新项（Dart _edit 镜像）
+                        vm.saveExceptions(current.filter { it != existing && it != next } + next)
+                        onDismiss()
+                    },
+                ) { Text("保存") }
+            }
         }
-    }
-    if (pickStart) {
-        DatePickDialog(
-            initial = start,
-            onDismiss = { pickStart = false },
-            onConfirm = { start = it; pickStart = false },
-        )
-    }
-    if (pickEnd) {
-        DatePickDialog(
-            initial = end,
-            onDismiss = { pickEnd = false },
-            onConfirm = { end = it; pickEnd = false },
-        )
     }
 }
 
-/** DatePicker 弹框（2020–2035 窗口，§B 清单转正值）。 */
+/** 内联日期选择（sheet 内原地切换态，确定/取消回到表单；2020–2035 窗口）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DatePickDialog(
+private fun InlineDatePick(
+    label: String,
     initial: LocalDate,
-    onDismiss: () -> Unit,
+    onCancel: () -> Unit,
     onConfirm: (LocalDate) -> Unit,
 ) {
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initial.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
     )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = StScale.insetXl.dp)
+            .padding(top = StScale.insetMd.dp, bottom = StScale.insetXl.dp),
+        verticalArrangement = Arrangement.spacedBy(StScale.insetMd.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.titleLarge)
+        DatePicker(state = state)
+        Row(horizontalArrangement = Arrangement.spacedBy(StScale.insetSm.dp)) {
             TextButton(
+                modifier = Modifier.weight(1f),
+                onClick = onCancel,
+            ) { Text("取消") }
+            Button(
+                modifier = Modifier.weight(1f),
                 enabled = state.selectedDateMillis != null,
                 onClick = {
-                    val millis = state.selectedDateMillis ?: return@TextButton
-                    onConfirm(
-                        Instant.ofEpochMilli(millis)
-                            .atZone(ZoneOffset.UTC).toLocalDate(),
-                    )
+                    val millis = state.selectedDateMillis ?: return@Button
+                    onConfirm(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
                 },
             ) { Text("确定") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    ) {
-        DatePicker(state = state)
+        }
     }
 }

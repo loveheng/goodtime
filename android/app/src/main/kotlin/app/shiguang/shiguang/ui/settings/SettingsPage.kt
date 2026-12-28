@@ -32,8 +32,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -100,7 +102,8 @@ fun SettingsPage(
             .verticalScroll(rememberScrollState())
             .padding(StScale.insetLg.dp),
     ) {
-        if (ui.loading) {
+        val s = settings
+        if (ui.loading || s == null) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(StScale.insetXl.dp))
                 CircularProgressIndicator()
@@ -117,7 +120,7 @@ fun SettingsPage(
                     SectionTitle("AI 建议（待你决断）")
                     Spacer(Modifier.height(StScale.insetSm.dp))
                     for (it in ui.suggestions) {
-                        ListItem(
+                        FlatListItem(
                             headlineContent = { Text("建议修改「${it.key}」") },
                             supportingContent = {
                                 Text(
@@ -150,109 +153,70 @@ fun SettingsPage(
             Spacer(Modifier.height(StScale.insetLg.dp))
         }
         // ── 作息边界（高频项直改；引导①必填项的日常微调口） ──
-        if (settings != null) {
-            SettingsCard {
-                SectionTitle("作息边界")
-                Row {
-                    TimeTile(
-                        label = "起床",
-                        minutes = settings.intOf("wake_time") ?: 420,
-                        modifier = Modifier.weight(1f),
-                        onPick = { timePickKey = "wake_time" },
-                    )
-                    TimeTile(
-                        label = "睡觉",
-                        minutes = settings.intOf("sleep_time") ?: 1380,
-                        modifier = Modifier.weight(1f),
-                        onPick = { timePickKey = "sleep_time" },
-                    )
-                }
-            }
-            Spacer(Modifier.height(StScale.insetLg.dp))
-        }
-        // ── 编辑器簇入口行（§B 三枚+协同/更新） ──
-        EntryRow(Icons.Outlined.ViewWeek, "一周节奏", "有固定安排的时段") { onNavigate(ShiguangRoute.RhythmSettings) }
-        EntryRow(Icons.Outlined.BeachAccess, "假期与出行", "例外日：期间挂起工作节奏") { onNavigate(ShiguangRoute.ExceptionsSettings) }
-        EntryRow(Icons.Outlined.Tune, "排程偏好", "粒度/排量/填充率/我的偏好") { onNavigate(ShiguangRoute.PrefsSettings) }
-        Spacer(Modifier.height(StScale.insetLg.dp))
-        // ── 外观三档（uiOnly 键仅人可写） ──
-        if (settings != null) {
-            SettingsCard {
-                SectionTitle("外观")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    for ((i, mode) in listOf("system", "light", "dark").withIndex()) {
-                        val label = listOf("跟随系统", "浅色", "深色")[i]
-                        SegmentedButton(
-                            selected = settings.strOf("theme_mode") ?: "system" == mode,
-                            onClick = { vm.setThemeMode(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(index = i, count = 3),
-                        ) { Text(label) }
-                    }
-                }
-            }
-            Spacer(Modifier.height(StScale.insetLg.dp))
-        }
-        // ── 导航栏（nav_auto_hide uiOnly 键；默认关=常驻，ui-design §3.1 2026-11-18 拍板） ──
-        if (settings != null) {
-            SettingsCard {
-                SectionTitle("导航栏")
-                ListItem(
-                    headlineContent = { Text("下滑时隐藏导航栏") },
-                    supportingContent = { Text("开启后下滑内容自动隐藏底部导航，上滑恢复") },
-                    trailingContent = {
-                        Switch(
-                            checked = settings.strOf("nav_auto_hide") == "true",
-                            onCheckedChange = { vm.setNavAutoHide(it) },
-                        )
-                    },
-                )
-            }
-            Spacer(Modifier.height(StScale.insetLg.dp))
-        }
         SettingsCard {
-            SectionTitle("应用更新")
-            ListItem(
-                modifier = Modifier.clickableRow { onNavigate(ShiguangRoute.Update) },
-                headlineContent = { Text("检查更新") },
-                supportingContent = { Text("应用内自更新 + 远程公告/MCP 指令热更") },
-                leadingContent = { Icon(Icons.Outlined.SystemUpdateAlt, contentDescription = null) },
-                trailingContent = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
-            )
-            ui.announcement?.let { announcement ->
-                ListItem(
-                    headlineContent = { Text(announcement, fontSize = StUi.plansMetaTextSp.sp) },
-                    leadingContent = {
-                        Icon(
-                            Icons.Outlined.Campaign,
-                            contentDescription = null,
-                            modifier = Modifier.size(StUi.mcpCopyIconDp.dp),
-                        )
-                    },
+            SectionTitle("作息边界")
+            Row {
+                TimeTile(
+                    label = "起床",
+                    minutes = s.intOf("wake_time") ?: 420,
+                    modifier = Modifier.weight(1f),
+                    onPick = { timePickKey = "wake_time" },
+                )
+                TimeTile(
+                    label = "睡觉",
+                    minutes = s.intOf("sleep_time") ?: 1380,
+                    modifier = Modifier.weight(1f),
+                    onPick = { timePickKey = "sleep_time" },
                 )
             }
+        }
+        Spacer(Modifier.height(StScale.insetLg.dp))
+        // ── 编辑器簇入口行（§B 三枚合为单卡） ──
+        SettingsCard {
+            EntryRowItem(Icons.Outlined.ViewWeek, "一周节奏", "有固定安排的时段") { onNavigate(ShiguangRoute.RhythmSettings) }
+            HorizontalDivider()
+            EntryRowItem(Icons.Outlined.BeachAccess, "假期与出行", "例外日：期间挂起工作节奏") { onNavigate(ShiguangRoute.ExceptionsSettings) }
+            HorizontalDivider()
+            EntryRowItem(Icons.Outlined.Tune, "排程偏好", "粒度/排量/填充率/我的偏好") { onNavigate(ShiguangRoute.PrefsSettings) }
+        }
+        Spacer(Modifier.height(StScale.insetLg.dp))
+        // ── 外观与导航（uiOnly 键仅人可写）：同一类别合为一节，无内部分隔 ──
+        SettingsCard {
+            SectionTitle("外观与导航")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                for ((i, mode) in listOf("system", "light", "dark").withIndex()) {
+                    val label = listOf("跟随系统", "浅色", "深色")[i]
+                    SegmentedButton(
+                        selected = (s.strOf("theme_mode") ?: "system") == mode,
+                        onClick = { vm.setThemeMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index = i, count = 3),
+                    ) { Text(label) }
+                }
+            }
+            Spacer(Modifier.height(StScale.insetSm.dp))
+            FlatListItem(
+                headlineContent = { Text("下滑时隐藏导航栏") },
+                supportingContent = { Text("开启后下滑内容自动隐藏底部导航，上滑恢复") },
+                trailingContent = {
+                    Switch(
+                        checked = s.strOf("nav_auto_hide") == "true",
+                        onCheckedChange = { vm.setNavAutoHide(it) },
+                    )
+                },
+            )
         }
         Spacer(Modifier.height(StScale.insetLg.dp))
         // ── 协同（audit-hardening B13：入口门禁——RELAY_BASE_URL 未注入生产值时
         //     功能不可用而入口恒显误导用户；未配置即不露脸，D27 落实） ──
         if (app.shiguang.shiguang.BuildConfig.RELAY_BASE_URL.isNotEmpty()) {
-            SectionTitle("协同")
-            EntryRow(Icons.Outlined.AccountCircle, "协同账号", "登录后与好友协同日程") { onNavigate(ShiguangRoute.Account) }
+            SettingsCard {
+                SectionTitle("协同")
+                EntryRowItem(Icons.Outlined.AccountCircle, "协同账号", "登录后与好友协同日程") { onNavigate(ShiguangRoute.Account) }
+            }
+            Spacer(Modifier.height(StScale.insetLg.dp))
         }
-        Spacer(Modifier.height(StScale.insetLg.dp))
-        // ── 数据出口（exportAll 六键弹框复制） ──
-        SettingsCard {
-            SectionTitle("数据出口")
-            ListItem(
-                modifier = Modifier.clickableRow {
-                    scope.launch { exportJson = vm.exportAllJson() }
-                },
-                headlineContent = { Text("导出 JSON（全量）") },
-                supportingContent = { Text("计划/一周节奏/日程块/设置，本地持有随导随走") },
-                leadingContent = { Icon(Icons.Filled.IosShare, contentDescription = null) },
-            )
-        }
-        Spacer(Modifier.height(StScale.insetLg.dp))
-        // ── 关于（整卡长按=调试菜单；真机容错：整卡 opaque 抢手不丢） ──
+        // ── 应用更新 + 数据出口 + 关于合为一卡（整卡长按=调试菜单；MCP 隐藏入口，
+        //     真机容错：整卡 opaque 抢手不丢） ──
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -262,6 +226,35 @@ fun SettingsPage(
                 ),
         ) {
             Column(Modifier.padding(StScale.insetMd.dp)) {
+                FlatListItem(
+                    modifier = Modifier.clickableRow { onNavigate(ShiguangRoute.Update) },
+                    headlineContent = { Text("检查更新") },
+                    supportingContent = { Text("应用内自更新 + 远程公告/MCP 指令热更") },
+                    leadingContent = { Icon(Icons.Outlined.SystemUpdateAlt, contentDescription = null) },
+                    trailingContent = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
+                )
+                ui.announcement?.let { announcement ->
+                    FlatListItem(
+                        headlineContent = { Text(announcement, fontSize = StUi.plansMetaTextSp.sp) },
+                        leadingContent = {
+                            Icon(
+                                Icons.Outlined.Campaign,
+                                contentDescription = null,
+                                modifier = Modifier.size(StUi.mcpCopyIconDp.dp),
+                            )
+                        },
+                    )
+                }
+                FlatListItem(
+                    modifier = Modifier.clickableRow {
+                        scope.launch { exportJson = vm.exportAllJson() }
+                    },
+                    headlineContent = { Text("导出 JSON（全量）") },
+                    supportingContent = { Text("计划/一周节奏/日程块/设置，本地持有随导随走") },
+                    leadingContent = { Icon(Icons.Filled.IosShare, contentDescription = null) },
+                )
+                HorizontalDivider()
+                Spacer(Modifier.height(StScale.insetSm.dp))
                 SectionTitle("关于")
                 Text(
                     "用户本地持有的日程台账。",
@@ -282,7 +275,7 @@ fun SettingsPage(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 fontWeight = FontWeight.W600,
             )
-            ListItem(
+            FlatListItem(
                 modifier = Modifier.clickableRow {
                     showDebugSheet = false
                     onNavigate(ShiguangRoute.McpDebug)
@@ -357,6 +350,29 @@ private fun SettingsCard(content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * 卡内透明底行（去卡中卡）：M3 Card 默认 surfaceContainerHighest、ListItem 默认 surface，
+ * 深色下差两档→行自带深色块嵌在卡片里。覆写 containerColor=Transparent 使行直接落卡面，
+ * 一张卡只留一层圆角盒（SettingsLayoutSpecTest 静态钉守护）。
+ */
+@Composable
+private fun FlatListItem(
+    modifier: Modifier = Modifier,
+    headlineContent: @Composable () -> Unit,
+    supportingContent: (@Composable () -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    ListItem(
+        modifier = modifier,
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        headlineContent = headlineContent,
+        supportingContent = supportingContent,
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
+    )
+}
+
 @Composable
 private fun SectionTitle(text: String) {
     Text(
@@ -366,35 +382,29 @@ private fun SectionTitle(text: String) {
     )
 }
 
-/** 子页入口行（§B 目录形态）：Card+ListTile leading 22+chevron 20 textSecondary。 */
+/** 子页入口行（合卡内单行）：ListTile leading 22+chevron 20 textSecondary。 */
 @Composable
-private fun EntryRow(
+private fun EntryRowItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     subtitle: String,
     onOpen: () -> Unit,
 ) {
     val palette = LocalStColors.current
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = StScale.insetXs.dp)
-            .combinedClickable(onClick = onOpen),
-    ) {
-        ListItem(
-            headlineContent = { Text(title) },
-            supportingContent = { Text(subtitle) },
-            leadingContent = { Icon(icon, contentDescription = null, modifier = Modifier.size(StUi.settingsEntryIconDp.dp)) },
-            trailingContent = {
-                Icon(
-                    Icons.Filled.ChevronRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(StUi.smallIconDp.dp),
-                    tint = Color(palette.textSecondary),
-                )
-            },
-        )
-    }
+    FlatListItem(
+        modifier = Modifier.clickableRow(onOpen),
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle) },
+        leadingContent = { Icon(icon, contentDescription = null, modifier = Modifier.size(StUi.settingsEntryIconDp.dp)) },
+        trailingContent = {
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier.size(StUi.smallIconDp.dp),
+                tint = Color(palette.textSecondary),
+            )
+        },
+    )
 }
 
 /** 作息边界单格（§B：subtitle clockOf 20pt→TimePicker）。 */
@@ -405,7 +415,7 @@ private fun TimeTile(
     onPick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ListItem(
+    FlatListItem(
         modifier = modifier.clickableRow(onPick),
         headlineContent = { Text(label) },
         supportingContent = {

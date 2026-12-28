@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-23
+updated: 2026-12-28
 ---
 
 # 拾光 UI 设计规范 · 心理层日程台账风格
@@ -50,6 +50,21 @@ updated: 2026-11-23
 
 实现取舍：全局激活面板——`ShiguangApp` 装配点经 `StColors.applyBrightness` 置位、业务代码只读（浅色基线逐值不变），而非 ThemeExtension；单窗口单主题下全部调用点零迁移，多窗口/动态取色出现时再扩展。
 
+**深色表面阶梯（2026-12-28 拍板，settings-dark-surface）**：§1.2 原只覆盖块渲染语义 token，页面骨架（卡片/表单/开关/弹层）所消费的 M3 表面槽位在深色下无主、落 M3 灰紫基线——卡片对 `#141218` 底 ΔL 仅 2-3 层级塌方、`primary #283593` 对深底对比度仅 1.9:1（开关/选中态不可辨）、正文 M3 `onSurface` 与 `textPrimary` 双轨。补「表面」整类角色的深色归属，**仅深色面板生效，浅色零改动**（M3 浅色基线工作正常，不背回归风险）。token 落 `:core:tokens` `StColorsPalette.DARK`（LIGHT 面板同名槽位留 M3 基线值占位、不启用）：
+
+| Token | 值（深色） | M3 槽位 | 语义与依据 |
+|---|---|---|---|
+| `surfaceBg` | `#141218` | background/surface | 页面底色（既有硬编码转正，Day-2 全屏修正同源） |
+| `surfaceCard` | `#1D1B22` | surfaceContainer | 卡片容器——对 surfaceBg ΔL*≈+4.5，阶梯可辨 |
+| `surfaceSheet` | `#242129` | surfaceContainerHigh | 弹层/抽屉容器——再抬一档，浮层语义 |
+| `textBody` | `#E3E2E0` | onSurface | 正文（=textPrimary 同值收编，消双轨） |
+| `textMuted` | `#9CA0A5` | onSurfaceVariant | 次要说明（=textSecondary 同值收编） |
+| `outlineSoft` | `#4A4550` | outline | 表单框线/分隔（对 surfaceCard ΔL*≈+8，框线可辨） |
+| `errorSoft` | `#CF6679` | error | 错误色提亮档——对 surfaceBg 对比度 ≥4.5:1（M3 基线 `#F2B8B5` 对深底过亮刺眼） |
+| `brandBright` | `#7986CB` | primary（仅深色） | 品牌提亮档——deepFocus `#283593` 增亮保色相（Indigo 系），对 surfaceBg 对比度 ≈4.6:1，开关/选中态/主按钮可辨 |
+
+阶梯纪律：背景→卡片→弹层三级 ΔL* 各 ≥4，禁并档；品牌提亮档**仅深色面板启用**，浅色 primary 恒为 deepFocus 原值。接线唯一落点 = `ShiguangTheme` darkColorScheme 全槽位（M3 组件默认消费 colorScheme，全 app 页面零改动继承）；业务组件禁直取本表 token 绕过 scheme（表面色唯一消费通道 = M3 槽位）。
+
 ### 1.3 用色纪律
 
 - 界面文案/结构用色只取本表 token；新增语义先扩本表并同步 tokens.dart，禁组件内直取任意色值。
@@ -86,7 +101,7 @@ updated: 2026-11-23
 | 长按坍缩 | 300ms ease-out（块高收缩至 5min 等比，剩余释放为补给带） |
 | 右滑融化 | 400ms（不透明度+上移消散，**绝不显红**） |
 | 安全线点亮 | spring 单次，阻尼 **0.75** / 刚度 **400**，**名义感知时长 ≈250ms**——spring 无固定时长（时长由物理参数决定），250ms 是感知窗口径，不是传给动画 API 的时长参数 |
-| 导航过渡（2026-11-23 语义分层重构定稿，hci-optimization epic；设计 SSOT=docs/design/navigation-motion-redesign.md） | 按导航语义分三档，**位移恒由 target 页执行**（顺应 Compose NavHost「进入页恒在顶层」渲染序，不设 zIndex）：①**Tab 平级切**=120ms Crossfade（新页 fadeIn + 旧页同步 fadeOut），零位移 ②**子页 Push**=220ms、新页（target）自右滑入约 30% 屏宽 + fadeIn、旧页原地微暗淡出；**Pop**=上一页（target）自左滑入覆盖当前页、当前页原地淡出 ③**浮层 Overlay**=系统内建不自定义。曲线 `emphasizedDecelerate = Cubic(0.05,0.7,0.1,1)`（备选 `fastOutSlowIn=Cubic(0.4,0,0.2,1)` 真机 A/B 后定稿）。**系统手势返回**走独立 `predictivePopExitTransition`，2026-11-23 拍板定版为**覆盖式零 alpha**：目标页（NavHost 内恒在上层）不透明自左滑入 15–20% 屏宽覆盖静止原页，全程零 alpha 动画（上层 fadeIn 必透底、下层 fadeOut 必透背景，Seekable 中间态为驻留态故任何一帧透明均脏）；带 `swipeEdge`、**禁 delayMillis**，收尾 100–120ms。Crossfade 仅限内容等价的 Tab 平级切换，禁用于一切层级返回）。chrome：大标题纯 fade 150ms 无收展（维持 2026-11-23 拍板）、底栏 fade+12dp+`scaleIn(0.96)` 底部 origin。**无障碍**：时长维度由 Compose `MotionDurationScale` 自动跟随系统缩放（关时首帧 snap，禁自写监听）；形态维度由 `LocalReducedMotion` flag 去位移/缩放保淡变。 |
+| 导航过渡（2026-11-23 语义分层重构定稿，hci-optimization epic；设计 SSOT=docs/design/navigation-motion-redesign.md） | 按导航语义分三档，**位移恒由 target 页执行**（顺应 Compose NavHost「进入页恒在顶层」渲染序，不设 zIndex）：①**Tab 平级切**=120ms 顺序淡变（旧页 0–60ms 先 fadeOut 至同色背景、新页 60–120ms 后 fadeIn，两页前景零重叠防「设置→日程」残影，2026-12-28 真机回改），零位移 ②**子页 Push**=220ms、新页（target）自右滑入约 30% 屏宽 + fadeIn、旧页原地微暗淡出；**Pop**=上一页（target）自左滑入覆盖当前页、当前页原地淡出 ③**浮层 Overlay**=系统内建不自定义。曲线 `emphasizedDecelerate = Cubic(0.05,0.7,0.1,1)`（备选 `fastOutSlowIn=Cubic(0.4,0,0.2,1)` 真机 A/B 后定稿）。**系统手势返回**走独立 `predictivePopExitTransition`，2026-11-23 拍板定版为**覆盖式零 alpha**：目标页（NavHost 内恒在上层）不透明自左滑入 15–20% 屏宽覆盖静止原页，全程零 alpha 动画（上层 fadeIn 必透底、下层 fadeOut 必透背景，Seekable 中间态为驻留态故任何一帧透明均脏）；带 `swipeEdge`、**禁 delayMillis**，收尾 100–120ms。Crossfade 仅限内容等价的 Tab 平级切换，禁用于一切层级返回）。chrome：大标题顺序淡变 120ms（60+60，与 Tab 内容同窗消 chrome 错位，2026-12-28 由 150ms 对齐，`navTitleFadeMs`=120）无收展（维持 2026-11-23 拍板）、底栏 fade+12dp+`scaleIn(0.96)` 底部 origin。前景零叠影不变量=`NavTransitionSpec.overlapGuard()` 四选一（SEQUENTIAL_FADE/TARGET_COVER/ZERO_ALPHA_COVER/SNAP），归族单源=`ShellRouteFamily`，二者分别由 `NavMotionSpecTest` 全组合矩阵与 `ShellRouteFamilySpecTest` 联合对拍防回归。**无障碍**：时长维度由 Compose `MotionDurationScale` 自动跟随系统缩放（关时首帧 snap，禁自写监听）；形态维度由 `LocalReducedMotion` flag 去位移/缩放保淡变。 |
 
 曲线与弹簧物理参数的单一事实源 = `StMotion`（`easeOutX1..easeOutY2` / `easeInOutX1..easeInOutY2` / `fastOutSlowInX1..fastOutSlowInY2` / `emphasizedDecelerateX1..Y2` / `springDampingRatio` / `springStiffness` / `navTabFadeMs` 等导航时长），Kotlin 侧逐字翻译为 `CubicBezierEasing` / `Spring`；**严禁实现时现推参数，或以「原生手感更佳」覆盖**（native-migration §9.1.2 禁止项）。
 

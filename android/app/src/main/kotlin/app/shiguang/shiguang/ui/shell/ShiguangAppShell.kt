@@ -292,17 +292,13 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
     }
 
     val backStack by nav.currentBackStackEntryAsState()
-    val isToday = backStack?.destination?.hasRoute(ShiguangRoute.Today::class.qualifiedName.orEmpty(), null) == true
-    // Day-2 残留修复：子路由（PlanDetail/PlanBackground/PlanFacts/Plan 族其余 + Collab 族）
-    // 也要归入所属 Tab——否则标题/底部选中恒落「设置」else 分支（用户报「跳转有残留」）
     val destRoute = backStack?.destination?.route ?: ""
-    val routePrefix = "app.shiguang.shiguang.ui.nav.ShiguangRoute."
-    val isPlansTab = destRoute == routePrefix + "Plans"
-    val isPlans = isPlansTab ||
-        destRoute.startsWith(routePrefix + "PlanDetail") ||
-        destRoute.startsWith(routePrefix + "PlanBackground") ||
-        destRoute.startsWith(routePrefix + "PlanFacts")
-    val isTodayFamily = isToday || destRoute.startsWith(routePrefix + "Collab")
+    // 归族收口（ShellRouteFamily 纯函数，与 ShiguangTopBars 顶栏表联合对拍）：
+    // 子路由归入所属 Tab，杜绝 11-18「标题/底部选中恒落设置 else 分支」的归族型残留。
+    val shellTab = app.shiguang.shiguang.ui.nav.ShellRouteFamily.tabOf(destRoute)
+    val isTodayFamily = shellTab == app.shiguang.shiguang.ui.nav.ShellTab.TODAY
+    val isPlans = shellTab == app.shiguang.shiguang.ui.nav.ShellTab.PLANS
+    val isPrimaryTab = app.shiguang.shiguang.ui.nav.ShellRouteFamily.isPrimaryTab(destRoute)
 
     ShiguangScaffold(
         modifier = modifier,
@@ -329,12 +325,18 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
             // （无收展/无位移，维持 2026-11-23「不做收缩/收展类退出动画」拍板）。
             // Scaffold padding.top 全程恒定 → Tab↔子路由转场零布局瞬变，「切换在跳」
             // 根因消除；子路由返回键统一壳层承载（原无返回键页一并补齐）。
-            val barFadeSpec = tween<Float>(StMotion.navTitleFadeMs, easing = ShiguangMotion.emphasizedDecelerate)
+            // 2026-12-28 修「设置→日程」残影：标题改顺序淡变（旧标题先淡出半程、
+            // 新标题后淡入半程），避免「设置」「日程」两套标题同时半透明叠印；
+            // 时长与 Tab 内容 navTabFadeMs 同为 120ms（60+60），消除实证 f03 帧
+            // 「顶栏设置淡影 + 底栏日程选中」chrome 错位。
+            val barFadeHalfMs = StMotion.navTitleFadeMs / 2
+            val barFadeSpec = tween<Float>(barFadeHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
+            val barFadeInSpec = tween<Float>(barFadeHalfMs, delayMillis = barFadeHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
             AnimatedContent(
                 // spec 与 entry 配对：转场淡出帧须按「旧态自己的 entry」解析动态状态
                 // （toRoute 必须与 spec 匹配；对新 entry 解析旧 spec 会 route 不匹配）
                 targetState = ShiguangTopBars.resolve(destRoute) to backStack,
-                transitionSpec = { fadeIn(barFadeSpec) togetherWith fadeOut(barFadeSpec) },
+                transitionSpec = { fadeIn(barFadeInSpec) togetherWith fadeOut(barFadeSpec) },
                 label = "shellTopBar",
             ) { (spec, barEntry) ->
                 ShellTopAppBar(spec = spec, entry = barEntry, nav = nav)
@@ -414,7 +416,7 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
         },
         floatingActionButton = {
             // 快记两 Tab 恒在（OP1）；设置页与子路由（详情/编辑器）无 FAB
-            if (isToday || isPlansTab) {
+            if (isPrimaryTab) {
                 val hasDraft by vm.hasDraft.collectAsState()
                 QuickNoteFab(
                     hasDraft = hasDraft,

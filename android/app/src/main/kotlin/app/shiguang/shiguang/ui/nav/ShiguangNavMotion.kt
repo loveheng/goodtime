@@ -24,9 +24,12 @@ enum class TargetSlide {
 /**
  * 转场决策（纯数据，无 Compose 依赖——JVM 可测）。ShiguangNavHost 把它翻译成 Compose 转场。
  *
- * [targetSlideFraction]=0 表示纯淡变（Tab crossfade / reduced motion）。
- * [initialAlpha] = 退出页的最终 alpha：crossfade 为 0（真正淡出），
+ * [targetSlideFraction]=0 表示纯淡变（Tab 顺序淡变 / reduced motion）。
+ * [initialAlpha] = 退出页的最终 alpha：Tab 为 0（真正淡出），
  * Push/Pop 为 [StMotion.navOutgoingAlphaDim]（原地微暗给纵深，不参与位移）。
+ * [fadeDurationMs] / [enterDelayMs] = 淡变分段：Tab 走「旧页先淡出半程、新页后淡入半程」
+ * 的顺序淡变（两页前景零时间重叠，消「设置→日程」过渡残影）；Push/Pop/predictive 不延迟、
+ * 淡变时长等于 [durationMs]。
  *
  * predictive（系统手势返回）为覆盖式零 alpha（2026-11-23 拍板）：目标页（NavHost 内恒在
  * 上层）不透明自左滑入覆盖静止原页，两页均不做 alpha 动画——上层 fadeIn 必透底、下层
@@ -40,9 +43,41 @@ data class NavTransitionSpec(
     val targetFadeIn: Boolean,
     val initialFadeOut: Boolean,
     val initialAlpha: Float,
+    val fadeDurationMs: Int,
+    val enterDelayMs: Int,
     val isPredictive: Boolean,
     val reducedMotion: Boolean,
-)
+) {
+    /**
+     * 前景零叠影不变量（系统性防「残影」的唯一判据，全组合矩阵见 NavMotionSpecTest）：
+     * 任意转场任意帧，不得出现「两页前景同时半透明可见」。合法保障四选一，否则 [OverlapGuard.NONE]
+     * 即判缺陷——历史两次「残留」真因（11-18 子路由未归族、12-28 Crossfade 前景叠印）均由本表收口。
+     */
+    fun overlapGuard(): OverlapGuard = when {
+        // reduced motion 下系统 MotionDurationScale 随 ANIMATOR_DURATION_SCALE=0 首帧 snap，无中间帧
+        reducedMotion -> OverlapGuard.SNAP
+        // 覆盖式零 alpha：predictive 上层不透明滑入覆盖静止原页，两页零 alpha 动画
+        isPredictive && !targetFadeIn && !initialFadeOut && targetSlide != TargetSlide.NONE ->
+            OverlapGuard.ZERO_ALPHA_COVER
+        // 时间错开式：Tab 原地无位移，旧页 alpha 归零后新页才起淡（顺序淡变）
+        kind == NavKind.TAB_CROSSFADE &&
+            initialAlpha == 0f && enterDelayMs >= fadeDurationMs && fadeDurationMs * 2 <= durationMs ->
+            OverlapGuard.SEQUENTIAL_FADE
+        // 覆盖式：Push/Pop 位移恒由 target 执行，不透明目标页盖住旧页
+        kind != NavKind.TAB_CROSSFADE && targetSlide != TargetSlide.NONE ->
+            OverlapGuard.TARGET_COVER
+        else -> OverlapGuard.NONE
+    }
+}
+
+/** 前景不叠影的保障方式；[NONE] = 违反不变量，测试矩阵禁止出现。 */
+enum class OverlapGuard {
+    SEQUENTIAL_FADE,
+    TARGET_COVER,
+    ZERO_ALPHA_COVER,
+    SNAP,
+    NONE,
+}
 
 /**
  * 导航转场语义决策（纯函数）。把「这次该播什么」从散落的 transition lambda 抽成
@@ -103,6 +138,11 @@ object ShiguangNavMotion {
             isPredictive -> 0f
             else -> StMotion.navOutgoingAlphaDim
         }
+        // Tab 顺序淡变（2026-12-28 修「设置→日程」残影，实证见 decisions.md ADR）：
+        // 旧页先淡出半程、新页后淡入半程，总时长仍 navTabFadeMs，两页前景零时间重叠；
+        // 同色背景恒定故无闪屏。Push/Pop 不延迟，靠位移 + 不透明背景覆盖。
+        val fadeDurationMs = if (tabToTab) durationMs / 2 else durationMs
+        val enterDelayMs = durationMs - fadeDurationMs
         // predictive 覆盖式零 alpha：上层不透明滑入 + 下层静止，两页均不做 fade（2026-11-23 拍板）。
         return NavTransitionSpec(
             kind = kind,
@@ -112,6 +152,8 @@ object ShiguangNavMotion {
             targetFadeIn = !isPredictive,
             initialFadeOut = !isPredictive,
             initialAlpha = initialAlpha,
+            fadeDurationMs = fadeDurationMs,
+            enterDelayMs = enterDelayMs,
             isPredictive = isPredictive,
             reducedMotion = reducedMotion,
         )

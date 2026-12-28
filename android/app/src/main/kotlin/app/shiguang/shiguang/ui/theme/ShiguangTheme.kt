@@ -1,6 +1,7 @@
 package app.shiguang.shiguang.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -99,14 +100,37 @@ fun ShiguangTheme(
     }
     val palette = if (dark) StColorsPalette.DARK else StColorsPalette.LIGHT
     val scheme = if (dark) {
+        // 深色表面阶梯全槽位接线（ui-design §1.2，2026-12-28 拍板 settings-dark-surface）：
+        // M3 组件（Card/SegmentedButton/Switch/ListItem/TextField/ModalBottomSheet）默认
+        // 消费 colorScheme 槽位，此处接满 = 全 app 页面零改动继承。值唯一出处 =
+        // StColorsPalette.DARK（逐值对拍 StTokensValueTest），禁本文件现推色值。
+        // Day-2 全屏修正（2026-11-17）同源保留：background/surface 锁定设计底色，
+        // 透明系统栏下 TopAppBar/底部与内容区无缝融合。
         darkColorScheme(
-            primary = Color(palette.deepFocusBg),
-            onPrimary = Color(palette.deepFocusText),
-            // Day-2 全屏修正（用户报「小一圈/大外边界」2026-11-17）：M3 1.4 深色基线
-            // surface=纯黑，透明系统栏下 TopAppBar/底部露出黑底与内容区 #141218 断层
-            // ——background/surface 双槽位锁定设计底色，系统栏区无缝融合。
-            background = Color(0xFF141218),
-            surface = Color(0xFF141218),
+            // 品牌提亮档（brandBright 仅深色启用；deepFocus 增亮保色相，对底 ≈4.6:1）
+            primary = Color(palette.brandBright),
+            onPrimary = Color(palette.surfaceBg),
+            // 表面阶梯三级：背景 → 卡片 → 弹层（ΔL* 各 ≥4，禁并档）
+            background = Color(palette.surfaceBg),
+            surface = Color(palette.surfaceBg),
+            surfaceContainerLowest = Color(palette.surfaceBg),
+            surfaceContainerLow = Color(palette.surfaceBg),
+            surfaceContainer = Color(palette.surfaceCard),
+            surfaceContainerHigh = Color(palette.surfaceSheet),
+            surfaceContainerHighest = Color(palette.surfaceSheet),
+            // 正文/次要单源收编（消 M3 onSurface 与 palette 双轨）
+            onSurface = Color(palette.textBody),
+            onBackground = Color(palette.textBody),
+            onSurfaceVariant = Color(palette.textMuted),
+            // 表单框线/分隔（对卡片 ΔL*≈+8）
+            outline = Color(palette.outlineSoft),
+            outlineVariant = Color(palette.outlineSoft),
+            // 错误色提亮档（对底 ≥4.5:1；M3 基线 #F2B8B5 对深底过亮刺眼）
+            error = Color(palette.errorSoft),
+            onError = Color(palette.surfaceBg),
+            // 选中态容器（SegmentedButton/FilterChip 选中底=品牌提亮档，消 M3 灰紫基线）
+            secondaryContainer = Color(palette.brandBright),
+            onSecondaryContainer = Color(palette.surfaceBg),
         )
     } else {
         lightColorScheme(
@@ -127,6 +151,13 @@ fun ShiguangTheme(
     CompositionLocalProvider(
         LocalStColors provides palette,
         LocalReducedMotion provides reducedMotion,
+        // 暗色黑字根治（2026-12-28 用户报「暗色模式很多页面透明」）：M3 LocalContentColor
+        // 默认 = Color.Black，裸 Column/Box 内未传 color 的 Text 全黑——暗色下黑字贴
+        // 深底即隐形。Surface/Scaffold 类容器自带 onSurface 覆盖无感，但 OnboardingPage
+        // 等裸 Column 页面全中招。主题层单源提供内容色，且**浅深统一走 scheme.onSurface**
+        // （表面阶梯接线后 onSurface 浅色=深色基线 #1A1C1E / 深色=textBody #E3E2E0，
+        // 双档同语义），子级 Surface/ListItem 等仍按 M3 机制就近覆盖。
+        LocalContentColor provides scheme.onSurface,
     ) {
         MaterialTheme(colorScheme = scheme, typography = ShiguangTypography, content = content)
     }

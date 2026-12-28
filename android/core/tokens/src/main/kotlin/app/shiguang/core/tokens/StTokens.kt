@@ -56,6 +56,25 @@ data class StColorsPalette(
     val ghostBusyStripe: Long,
     /** 轨道灰（Flutter Colors.grey.shade200 字面量直译：进度条底/降级条底，双面板同值）。 */
     val trackGrey: Long,
+    // ── 深色表面阶梯（ui-design §1.2，2026-12-28 拍板 settings-dark-surface）──
+    // 页面骨架（卡片/表单/开关/弹层）消费的 M3 表面槽位深色归属；仅 DARK 面板启用，
+    // LIGHT 面板同名槽位留 M3 基线值占位（ShiguangTheme 浅色 scheme 不读本组）。
+    /** 页面底色（M3 background/surface；既有 #141218 硬编码转正）。 */
+    val surfaceBg: Long,
+    /** 卡片容器（M3 surfaceContainer；对 surfaceBg ΔL*≈+4.5）。 */
+    val surfaceCard: Long,
+    /** 弹层/抽屉容器（M3 surfaceContainerHigh；再抬一档浮层语义）。 */
+    val surfaceSheet: Long,
+    /** 正文（M3 onSurface；=textPrimary 同值收编消双轨）。 */
+    val textBody: Long,
+    /** 次要说明（M3 onSurfaceVariant；=textSecondary 同值收编）。 */
+    val textMuted: Long,
+    /** 表单框线/分隔（M3 outline；对 surfaceCard ΔL*≈+8）。 */
+    val outlineSoft: Long,
+    /** 错误色提亮档（M3 error；对 surfaceBg 对比度 ≥4.5:1）。 */
+    val errorSoft: Long,
+    /** 品牌提亮档（M3 primary 仅深色；deepFocus 增亮保色相，对 surfaceBg ≈4.6:1）。 */
+    val brandBright: Long,
 ) {
     companion object {
         /** 归档淡出透明度（ui-design §1.1 archivedFade 15%；对账发现 F1 补 token，夜间档留痕待晨间复核）。 */
@@ -92,9 +111,19 @@ data class StColorsPalette(
             votePendingRecheck = 0xFFFFC107,
             ghostBusyFill = 0x55E8A33D,
             ghostBusyStripe = 0x33B26A00,
+            // 表面阶梯 LIGHT 占位=M3 浅色基线值（ShiguangTheme 浅色 scheme 不读本组，
+            // 仅为双面板构造对称；深色启用值见 DARK 面板）。
+            surfaceBg = 0xFFFEF7FF,
+            surfaceCard = 0xFFECEFF1,
+            surfaceSheet = 0xFFE8EAF6,
+            textBody = 0xFF1A1C1E,
+            textMuted = 0xFF606468,
+            outlineSoft = 0xFF79747E,
+            errorSoft = 0xFFB3261E,
+            brandBright = 0xFF283593,
         )
 
-        /** 深色映射面板（ui-design §1.2：换值十三项 + 双主题同值八项）。 */
+        /** 深色映射面板（ui-design §1.2：换值十三项 + 双主题同值八项 + 表面阶梯八项）。 */
         val DARK = StColorsPalette(
             deepFocusBg = 0xFF283593,
             deepFocusText = 0xFFFFFFFF,
@@ -125,6 +154,15 @@ data class StColorsPalette(
             votePendingRecheck = 0xFFFFC107,
             ghostBusyFill = 0x55E8A33D,
             ghostBusyStripe = 0x33B26A00,
+            // ── 深色表面阶梯（ui-design §1.2 表逐值；仅本面板启用）──
+            surfaceBg = 0xFF141218,
+            surfaceCard = 0xFF1D1B22,
+            surfaceSheet = 0xFF242129,
+            textBody = 0xFFE3E2E0,
+            textMuted = 0xFF9CA0A5,
+            outlineSoft = 0xFF4A4550,
+            errorSoft = 0xFFCF6679,
+            brandBright = 0xFF7986CB,
         )
     }
 }
@@ -206,7 +244,8 @@ object StMotion {
     const val navPushSlideFraction: Float = 0.3f
     const val navChromeShiftDp: Float = 12f
     const val navChromeScaleInitial: Float = 0.96f
-    const val navTitleFadeMs: Int = 150
+    /** 顶栏标题顺序淡变时长；2026-12-28 与 Tab 内容 navTabFadeMs 对齐（旧 150ms 致顶栏淡影慢于内容、chrome 错位）。 */
+    const val navTitleFadeMs: Int = 120
     /** predictive back 手势返回收尾时长（覆盖式零 alpha：不透明短距位移，不叠加二次位移）。 */
     const val navPredictiveSettleMs: Int = 110
     const val navPredictiveSlideFraction: Float = 0.18f

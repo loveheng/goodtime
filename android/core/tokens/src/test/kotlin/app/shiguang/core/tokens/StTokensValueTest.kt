@@ -59,6 +59,15 @@ class StTokensValueTest {
         assertEquals(0xFFD4AF37L, c.safelineOn)
         assertEquals(0xFFE3E2E0L, c.textPrimary)
         assertEquals(0xFF9CA0A5L, c.textSecondary)
+        // 深色表面阶梯（ui-design §1.2，2026-12-28 拍板 settings-dark-surface）
+        assertEquals(0xFF141218L, c.surfaceBg)
+        assertEquals(0xFF1D1B22L, c.surfaceCard)
+        assertEquals(0xFF242129L, c.surfaceSheet)
+        assertEquals(0xFFE3E2E0L, c.textBody)
+        assertEquals(0xFF9CA0A5L, c.textMuted)
+        assertEquals(0xFF4A4550L, c.outlineSoft)
+        assertEquals(0xFFCF6679L, c.errorSoft)
+        assertEquals(0xFF7986CBL, c.brandBright)
     }
 
     @Test
@@ -112,7 +121,7 @@ class StTokensValueTest {
         assertEquals(12f, StMotion.navChromeShiftDp)
         assertEquals(110, StMotion.navPredictiveSettleMs)
         assertEquals(0.96f, StMotion.navChromeScaleInitial)
-        assertEquals(150, StMotion.navTitleFadeMs)
+        assertEquals(120, StMotion.navTitleFadeMs)
         assertEquals(0.18f, StMotion.navPredictiveSlideFraction)
         assertEquals(0.85f, StMotion.navOutgoingAlphaDim)
     }

@@ -225,3 +225,32 @@ last-merge: none
 
 #### 二次补充核实轮（2026-11-23，API 落地防坑）
 用户第三轮提出三处 API 落地细节，核实后一真一假一推翻自身：**① 推翻第二轮「显式 zIndex」设想**——navigation-compose 2.10 的 NavHost 公开 API 无 zIndex 参数（`ContentTransform.targetContentZIndex` 被内部写死 0f、`EnterTransition`/`ExitTransition` 不带 zIndex），强改只能给 composable 根节点挂动态 `Modifier.zIndex` 但有 saveState/多栈竞态；采纳用户「动效配合法」——位移恒由 target 页执行（Push 新页自右 / Pop 上一页自左），顺应「进入页恒在顶层」渲染序，即 M3 `SharedAxisX` 标准做法。**② Predictive 作用域成立**——`predictivePopExitTransition` 接收者是 `AnimatedContentTransitionScope<NavBackStackEntry>` 带 `swipeEdge`，`initialState.destination` 取 from；Seekable 按手势 progress 驱动，故严禁 `delayMillis`（10% 不动→30% 跳变）。**③ 无障碍 ContentObserver 方案被否**——Compose 动画经 `MotionDurationScale` 已实时跟随 `ANIMATOR_DURATION_SCALE`，缩放到 0 时 Animatable/AnimatedVisibility/Transition 首帧自动 snap，系统缩放机制已覆盖时长维度，自写监听属重复实现且无法覆盖 fling；但 reduced motion 的**形态维度**（去位移/缩放、保淡变）需独立 `LocalReducedMotion` flag。收敛条件不变，六信号仍 S2。教训：**每轮「更深的机制」都可能推翻上一轮结论**——第二轮说「zIndex 该管 Pop」尚停在概念层，第三轮落到 API 可用性才发现压根没这个参数；方案锁版前必须过一遍「我要调的 API 到底存不存在」。
+
+#### 系统性收口轮（2026-12-28）：推翻 Tab Crossfade 子项 + 前景零叠影不变量（src: 用户「系统性解决」）
+
+**场景/痛点**：用户报「设置→日程切换过渡有残影」。项目历史三次同名症状（11-18「清单跳转残留」真因=子路由未归族；11-23「动画不舒服」证伪「半透明致残留」归因；12-28「残影」），前两次归因均曾被打脸，靠肉眼直觉逐次打补丁反复踩坑。用户明确要求系统性解决，选「完整四层体系」+ 允许真机抓帧。
+
+**实证定因（一次定因，不再猜）**：`scripts/agent-tools/transition-frames.py` 用系统 `animator_duration_scale=10` 慢放 120ms→1200ms，调试桥 `/debug/screenshot` 高频抓中间帧，以内容区「非底色像素占比（墨量）」量化：
+- Crossfade 对照版：中间帧墨量 **0.1204**，远高于设置页 0.0575 / 日程页 0.0773（super-additive=双页前景叠加），帧图见「起床 07:00」与「日/周/月·今天 12月28日」完全叠印——即用户所见残影；
+- 顺序淡变版：中间帧墨量降至 **0.0081**（旧页先淡出、新页后淡入，两页前景零时间重叠），无叠印；
+- 衍生发现：顶栏 150ms（75+75）慢于内容 120ms（60+60），中间帧「顶栏设置淡影 + 底栏日程选中」chrome 错位。
+
+**最终决定（四层体系，S2 结构性引入）**：①**实证层**=transition-frames.py 可复用抓帧+墨量判定（真机验收位，日常验证走 JVM）；②**不变量层**=`NavTransitionSpec.overlapGuard()` 把「任意转场任意帧前景零叠影」形式化（SEQUENTIAL_FADE / TARGET_COVER / ZERO_ALPHA_COVER / SNAP 四选一，否则 NONE 即缺陷），`NavMotionSpecTest` 全组合矩阵 5×4×2×2×2=160 组遍历 + 反例钉（legacy Crossfade 判 NONE）；③**归族层**=壳层内联归族收口为 `ShellRouteFamily` 纯函数，与 `ShiguangTopBars.routeKeys` 联合对拍（`ShellRouteFamilySpecTest`），杜绝 11-18 那类归族型残留；④**决策层**=Tab 由 Crossfade 改 120ms 顺序淡变（60+60，同色背景恒定无闪屏）、顶栏同步顺序淡变且时长对齐 `navTabFadeMs`（`navTitleFadeMs` 150→120）消 chrome 错位。**推翻 11-23 第二轮「Tab 放弃 fadeThrough 改 Crossfade」子项**：当时「短时拆分会闪屏」系未实证的担忧，真机 10x 慢放证实同色背景下无闪屏、而 Crossfade 前景叠印确为残影真因。**收敛条件**：`overlapGuard()==NONE` 或归族/顶栏双源不同步即红；后续任何转场参数改动须过全组合矩阵，禁再凭肉眼单改。六信号按 S2 核对（#2 跨所有转场复用同一不变量、#4 增语义层字段与纯函数），Solidify 模式（全量测试+边界断言）。**教训**：「残留/残影」的同名症状可来自不同层（归族 / 前景叠印 / chrome 错位），唯一可靠的收敛是「实证定因 + 可机械判定的不变量」，而非逐次归因。
+
+## 暗色表面体系（settings-dark-surface）
+
+### [2026-12-28] 设置页暗色改造：深色表面体系整体重建（src: 用户）
+
+**场景/痛点**：用户报设置页暗色模式「不好看」。评估确认根因是结构性的：ui-design §1.2 深色映射只覆盖 13 项语义 token，**M3 表面槽位（surfaceContainer 阶梯/onSurface/outline/error 等）全部漏接**，落 M3 灰紫基线——卡片对 #141218 底 ΔL 仅 2-3 层级塌方、primary #283593 对深底对比度仅 1.9:1（开关/选中态不可辨）、正文色 M3 onSurface 与 palette.textPrimary 双轨并存。工作区已有在途修复（LocalContentColor 主题层补丁+OnboardingPage 文字色）只治了「黑字隐形」单点，未触结构。
+
+**可选方案**：
+
+- 设置族四页逐页传色/传卡片容器色（局部补丁）→ **否决**：命中六信号 #2——同样的表面色处理要在全 app 每个 Card/SegmentedButton/Switch/OutlinedTextField 调用点再写一遍；且每页都要注释解释「为什么这里特殊」（#6），是隐形补丁。
+- **深色表面体系整体重建（采纳）**：ui-design §1.2 扩「深色表面阶梯」token 表（背景/卡片阶梯/正文/轮廓/错误/品牌提亮档，含 WCAG 对比度依据）→ StTokens 双面板同步 → ShiguangTheme darkColorScheme 全槽位接线 → 全 app 页面经 M3 机制自动继承，零页面改动。
+
+**最终决定**：采纳结构性重建。规范先行：先扩 ui-design §1.2（用户本轮拍板即算数，UI 级非机制级，不进 schedule-app §11），同轮同步 :core:tokens 与 StTokensValueTest 对拍，再落 ShiguangTheme。浅色面板零改动（M3 浅色基线工作正常，不背回归风险）。**收敛条件**：真机暗色走查若发现阶梯 ΔL 仍不足或品牌提亮档色相偏移不可接受，只回炉 token 值（单点改），不回炉结构。
+
+**AI 洞察**：
+
+- 本案的结构性缺口形态是「规范只映射了语义色，没映射表面色」——§1.2 十三项换值全是块渲染语义 token，而页面骨架（卡片/表单/开关/弹层）走的 M3 槽位在深色下面无主。补的不是某个颜色，是「表面」这一整类角色的深色归属。
+- 主题层接线是杠杆点：M3 组件（Card/SegmentedButton/Switch/ListItem/TextField）默认消费 colorScheme 槽位，ShiguangTheme 一处接满 = 全 app 30+ 页面零改动继承——与 ShiguangScaffold「丢失点一次性内建修复，新页面自动继承」同一哲学。
