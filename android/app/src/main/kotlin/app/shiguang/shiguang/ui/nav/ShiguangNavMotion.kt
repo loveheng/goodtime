@@ -173,4 +173,17 @@ object ShiguangNavMotion {
         isPredictive = isPredictive,
         reducedMotion = reducedMotion,
     )
+
+    /**
+     * 顶栏标题淡变总时长（纯函数，2026-12-28 修「协同日程→日程」等跨族 PUSH/POP 顶栏残影）：
+     * 顶栏淡变时序须跟随内容转场语义——Tab 平级 120ms（与内容 navTabFadeMs 同窗）、
+     * 层级子路由 220ms（与内容 navPushMs 同窗）。旧版写死 120ms 只对 Tab 成立，PUSH/POP
+     * 内容 220ms 时顶栏 120ms 先完事 → 旧标题在内容已就位后残留半透明残像（真机实证
+     * f04 帧顶栏「协同日程」淡影）。两档均顺序淡变（半程淡出+半程淡入，两标题前景零
+     * 时间重叠=不叠印；同时淡变致交叉淡化共存，12-28 已实证否）。
+     *
+     * @param isTabLevel 目标路由是否顶层 Tab（ShellTopBarKind.TAB）；false=BACK/CLOSE 层级子路由
+     * @return 淡变总时长 ms（壳层取半程做 fadeOut + 半程 delay 的 fadeIn）
+     */
+    fun topBarFadeMs(isTabLevel: Boolean): Int = if (isTabLevel) StMotion.navTitleFadeMs else StMotion.navPushMs
 }

@@ -155,4 +155,17 @@ class NavMotionSpecTest {
         ).copy(enterDelayMs = 0)
         assertEquals(OverlapGuard.NONE, legacyCrossfade.overlapGuard())
     }
+
+    @Test
+    fun `top bar fade duration follows content transition semantics`() {
+        // 回归钉（2026-12-28 修跨族 PUSH/POP 顶栏残影）：顶栏淡变总时长须跟随内容转场——
+        // Tab 平级 120ms（navTabFadeMs）/ 层级子路由 220ms（navPushMs）。旧版写死 120ms
+        // 致 PUSH/POP 内容 220ms 时顶栏先完事、旧标题残留残像（真机 f04 帧实证）。
+        // 撤改（如顶栏回退写死 navTitleFadeMs 或 PUSH/POP 误用 Tab 时长）即红。
+        assertEquals(StMotion.navTitleFadeMs, ShiguangNavMotion.topBarFadeMs(isTabLevel = true))
+        assertEquals(StMotion.navPushMs, ShiguangNavMotion.topBarFadeMs(isTabLevel = false))
+        // 两档均顺序淡变：半程淡出+半程淡入，总时长=两半程之和（零时间重叠不叠印）
+        assertEquals(StMotion.navTitleFadeMs, ShiguangNavMotion.topBarFadeMs(true) / 2 * 2)
+        assertEquals(StMotion.navPushMs, ShiguangNavMotion.topBarFadeMs(false) / 2 * 2)
+    }
 }

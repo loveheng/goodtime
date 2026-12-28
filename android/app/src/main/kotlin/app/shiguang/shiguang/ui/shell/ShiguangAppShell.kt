@@ -321,22 +321,37 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
         },
         topBar = {
             // C 方案（2026-11-24 拍板）：壳层顶栏恒驻——TopAppBar 高度恒定（M3 内置
-            // statusBars 避让），内容按路由键 AnimatedContent 纯 fade 150ms 切换
-            // （无收展/无位移，维持 2026-11-23「不做收缩/收展类退出动画」拍板）。
-            // Scaffold padding.top 全程恒定 → Tab↔子路由转场零布局瞬变，「切换在跳」
-            // 根因消除；子路由返回键统一壳层承载（原无返回键页一并补齐）。
-            // 2026-12-28 修「设置→日程」残影：标题改顺序淡变（旧标题先淡出半程、
-            // 新标题后淡入半程），避免「设置」「日程」两套标题同时半透明叠印；
-            // 时长与 Tab 内容 navTabFadeMs 同为 120ms（60+60），消除实证 f03 帧
-            // 「顶栏设置淡影 + 底栏日程选中」chrome 错位。
-            val barFadeHalfMs = StMotion.navTitleFadeMs / 2
-            val barFadeSpec = tween<Float>(barFadeHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
-            val barFadeInSpec = tween<Float>(barFadeHalfMs, delayMillis = barFadeHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
+            // statusBars 避让），内容按路由键 AnimatedContent 纯 fade 切换（无收展/无
+            // 位移，维持 2026-11-23「不做收缩/收展类退出动画」拍板）。Scaffold padding.top
+            // 全程恒定 → Tab↔子路由转场零布局瞬变；子路由返回键统一壳层承载。
+            //
+            // 顶栏淡变时序跟随内容转场语义（2026-12-28 修「协同日程→日程」等跨族
+            // PUSH/POP 顶栏残影）：旧版写死顺序淡变 120ms（60+60）只对 Tab↔Tab 成立；
+            // PUSH/POP 内容转场 220ms，顶栏若仍 120ms 则时长错位——旧标题在内容已就位后
+            // 残留半透明残像（真机实证 f04 帧顶栏「协同日程」淡影）。现按目标路由 kind
+            // 分派，**两档均顺序淡变**（旧标题先淡出至透明、新标题后淡入，两标题前景零
+            // 时间重叠=不叠印；同时淡变会致两标题交叉淡化共存，12-28 已实证否）：
+            //   TAB（平级）→ 顺序淡变 120ms（60+60，与内容 navTabFadeMs 同窗）
+            //   BACK/CLOSE（层级）→ 顺序淡变 220ms（110+110，与内容 navPushMs 同窗，消 chrome 错位）
+            val tabHalfMs = StMotion.navTitleFadeMs / 2
+            val tabFadeSpec = tween<Float>(tabHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
+            val tabFadeInSpec = tween<Float>(tabHalfMs, delayMillis = tabHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
+            val pushHalfMs = StMotion.navPushMs / 2
+            val pushFadeSpec = tween<Float>(pushHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
+            val pushFadeInSpec = tween<Float>(pushHalfMs, delayMillis = pushHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
             AnimatedContent(
                 // spec 与 entry 配对：转场淡出帧须按「旧态自己的 entry」解析动态状态
                 // （toRoute 必须与 spec 匹配；对新 entry 解析旧 spec 会 route 不匹配）
                 targetState = ShiguangTopBars.resolve(destRoute) to backStack,
-                transitionSpec = { fadeIn(barFadeInSpec) togetherWith fadeOut(barFadeSpec) },
+                // 时序按目标路由 kind 分派：targetState.first 即 resolve 产出的 ShellTopBarSpec，
+                // 直接读 .kind——TAB=顺序淡变 120ms / BACK·CLOSE=顺序淡变 220ms。禁反查表/自造方向判定。
+                transitionSpec = {
+                    if (targetState.first.kind == ShellTopBarKind.TAB) {
+                        fadeIn(tabFadeInSpec) togetherWith fadeOut(tabFadeSpec)
+                    } else {
+                        fadeIn(pushFadeInSpec) togetherWith fadeOut(pushFadeSpec)
+                    }
+                },
                 label = "shellTopBar",
             ) { (spec, barEntry) ->
                 ShellTopAppBar(spec = spec, entry = barEntry, nav = nav)
