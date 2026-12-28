@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Event
@@ -232,8 +233,8 @@ private fun CanvasBody(
                 verticalArrangement = Arrangement.spacedBy(StScale.insetSm.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(steps.size) { i ->
-                    StepBlock(steps[i])
+                itemsIndexed(steps, key = { _, step -> step.id }) { _, step ->
+                    StepBlock(step)
                 }
             }
         }
@@ -253,7 +254,11 @@ private fun StepBlock(step: CollabStep) {
                 Icon(Icons.Outlined.Event, contentDescription = null, modifier = Modifier.size(StUi.collabActionIconDp.dp), tint = Color(accent))
             },
             supportingContent = {
-                Text("${hhmm(step.startsAtMs!!)}–${hhmm(step.endsAtMs!!)}", fontSize = StUi.collabHintSp.sp, color = Color(palette.textSecondary))
+                val starts = step.startsAtMs
+                Text(
+                    if (starts != null) "${hhmm(starts)}–${hhmm(step.endsAtMs ?: starts)}" else "",
+                    fontSize = StUi.collabHintSp.sp, color = Color(palette.textSecondary),
+                )
             },
             trailingContent = {
                 Box(

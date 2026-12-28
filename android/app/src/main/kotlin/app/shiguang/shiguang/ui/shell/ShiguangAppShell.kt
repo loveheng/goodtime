@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -151,16 +152,25 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
         }
     }
     val subpagesVm: SubpagesViewModel = viewModel(factory = SubpagesViewModel.factory)
-    var quickNoteInitial by remember { mutableStateOf<QuickNoteDraft?>(null) }
-    var showQuickNote by remember { mutableStateOf(false) }
-    // 浮层族宿主（D25 轮）：块弹层/新建双通道/挂载 sheet/通关卡——sheet 不进 NavHost
+    // 浮层族宿主（D25 轮；B7 丢失点 #9：rememberSaveable 进程死亡可恢复——
+    // NewBlockRequest 例外见下）
     val factSheetsVm: FactSheetsViewModel = viewModel(factory = FactSheetsViewModel.factory)
-    var blockSheetBlock by remember { mutableStateOf<app.shiguang.core.model.ScheduleBlock?>(null) }
+    var quickNoteInitial by rememberSaveable(stateSaver = quickNoteDraftSaver) {
+        mutableStateOf<QuickNoteDraft?>(null)
+    }
+    var showQuickNote by rememberSaveable { mutableStateOf(false) }
+    var blockSheetBlock by rememberSaveable(stateSaver = scheduleBlockSaver()) {
+        mutableStateOf<app.shiguang.core.model.ScheduleBlock?>(null)
+    }
+    // NewBlockRequest 持 ScheduleDayData 装配数据（非 Bundleable）——进程死亡后由
+    // 用户重唤新建 sheet，代价近零，故保留 remember 不做 saver。
     var newSheetReq by remember { mutableStateOf<NewBlockRequest?>(null) }
-    var mountFactId by remember { mutableStateOf<String?>(null) }
-    var shellVoucher by remember { mutableStateOf<app.shiguang.core.model.Artifact?>(null) }
+    var mountFactId by rememberSaveable { mutableStateOf<String?>(null) }
+    var shellVoucher by rememberSaveable(stateSaver = artifactSaver()) {
+        mutableStateOf<app.shiguang.core.model.Artifact?>(null)
+    }
     // 手势·换乘候选选择面（D6 拍板：左滑过卡点呼出「换件轻松的？」候选列表显式挑选）
-    var swapReq by remember {
+    var swapReq by rememberSaveable(stateSaver = swapRequestSaver()) {
         mutableStateOf<Pair<app.shiguang.core.model.ScheduleBlock, List<app.shiguang.core.model.Plan>>?>(null)
     }
     // 丢失点 #8：浮层逐层返回（嵌套浮层 BackHandler 逐层压栈消费，禁止透传页面级返回；
@@ -187,14 +197,19 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
                 actionLabel = e.actionLabel,
             )
             if (result == SnackbarResult.ActionPerformed && e.actionUndoBlockId != null) {
-                vm.blockRestore(e.actionUndoBlockId!!, e.actionUndoBlockToStatus ?: app.shiguang.core.model.ScheduleBlock.STATUS_CONFIRMED)
+                // B7 清 !!：undo 字段缺失=事件畸形，跳过该次撤销不崩溃
+                val blockId = e.actionUndoBlockId ?: return@collect
+                vm.blockRestore(blockId, e.actionUndoBlockToStatus ?: app.shiguang.core.model.ScheduleBlock.STATUS_CONFIRMED)
             }
             // 融化补记（§5.4 Day-2 附问）：补记动作=按原块时段 retro_log 逆向记账
             if (result == SnackbarResult.ActionPerformed && e.actionRetroPlanId != null) {
+                val retroDate = e.actionRetroDate ?: return@collect
+                val retroStart = e.actionRetroStartMin ?: return@collect
+                val retroEnd = e.actionRetroEndMin ?: return@collect
                 vm.retroLogMelted(
-                    date = e.actionRetroDate!!,
-                    startMin = e.actionRetroStartMin!!,
-                    endMin = e.actionRetroEndMin!!,
+                    date = retroDate,
+                    startMin = retroStart,
+                    endMin = retroEnd,
                     planId = e.actionRetroPlanId,
                     label = e.actionRetroLabel,
                 )
@@ -224,7 +239,7 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
                 actionLabel = e.actionLabel,
             )
             if (result == SnackbarResult.ActionPerformed && e.actionUndoPlanId != null) {
-                plansVm.undoArchive(e.actionUndoPlanId!!, e.actionUndoVersion ?: 0L)
+                plansVm.undoArchive(e.actionUndoPlanId ?: return@collect, e.actionUndoVersion ?: 0L)
             }
         }
     }
@@ -457,6 +472,8 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
                                     }
                                 }
                             },
+                            // digest 区跳转钮（B11 拍板 2026-12-27）：去排程/去澄清→计划详情
+                            onOpenPlanDetail = { planId -> nav.navigate(ShiguangRoute.PlanDetail(planId)) },
                         )
                     }
                     composable<ShiguangRoute.Plans> {

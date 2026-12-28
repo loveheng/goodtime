@@ -77,7 +77,8 @@ fun SafetyNumberPage(
             when {
                 s.busy -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 s.error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Text(s.error!!, color = Color(palette.textSecondary))
+                    val error = s.error
+                    if (error != null) Text(error, color = Color(palette.textSecondary))
                     Spacer(Modifier.height(StScale.insetLg.dp))
                     Button(onClick = { vm.load() }) {
                         Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(StUi.collabActionIconDp.dp))
@@ -85,7 +86,10 @@ fun SafetyNumberPage(
                         Text("重试")
                     }
                 }
-                s.digits != null -> DigitsGrid(s.digits!!)
+                s.digits != null -> {
+                    val digits = s.digits
+                    if (digits != null) DigitsGrid(digits)
+                }
             }
         }
     }

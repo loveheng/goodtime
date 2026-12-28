@@ -58,7 +58,7 @@ class DeadlineValidationTest {
             put("sleep_time", JsonPrimitive("1380"))
             put("today_energy", JsonPrimitive("low"))
         })
-        val residual = ResidualHandler(repo)
+        val residual = ScheduleOpsHandler(repo)
         val e = assertFailsWith<ActionException> {
             residual.reflowDay(ScheduleCommand.ReflowDay(date = "2026-13-45"))
         }

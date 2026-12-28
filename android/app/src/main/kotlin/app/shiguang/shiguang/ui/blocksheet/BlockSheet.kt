@@ -109,7 +109,7 @@ fun BlockSheet(
             Spacer(Modifier.height(StScale.insetXs.dp))
             Text(
                 "${statusLabel(block.status)} · ${ScheduleDay.clockOf(block.startMin.toInt())}–${ScheduleDay.clockOf(block.endMin.toInt())}" +
-                    (if (plan != null) " · 来自清单：${plan!!.title}" else ""),
+                    (plan?.let { " · 来自清单：${it.title}" } ?: ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(palette.textSecondary),
             )

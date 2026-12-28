@@ -332,8 +332,10 @@ internal fun quadrants(waiting: List<Plan>): List<Pair<String, List<Plan>>> {
     val now = java.time.LocalDateTime.now()
     val urgentLimit = now.plusDays(3 + 1)
     fun urgent(p: Plan): Boolean =
-        p.deadline != null && app.shiguang.core.model.ScheduleDay.tryParseIsoDate(p.deadline!!)
-            ?.atStartOfDay()?.isBefore(urgentLimit) == true
+        p.deadline?.let {
+            app.shiguang.core.model.ScheduleDay.tryParseIsoDate(it)
+                ?.atStartOfDay()?.isBefore(urgentLimit) == true
+        } == true
     return listOf(
         "重要 × 紧急" to waiting.filter { it.importance && urgent(it) },
         "重要" to waiting.filter { it.importance && !urgent(it) },
@@ -482,8 +484,9 @@ private fun PlanCard(
                     }
                 }
                 if (plan.deadline != null) {
+                    val deadlineIso = plan.deadline
                     Text(
-                        plan.deadline!!,
+                        deadlineIso ?: return@Row,
                         modifier = Modifier.padding(start = StScale.insetSm.dp),
                         fontSize = StUi.plansMetaTextSp.sp,
                         color = Color(palette.textSecondary),

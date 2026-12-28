@@ -68,8 +68,12 @@ fun TieredConfirmCard(
         if (busy) return
         busy = true
         scope.launch {
-            block()
-            busy = false
+            try {
+                block()
+            } finally {
+                // busy 门禁 try/finally（B7）：批量中途异常不吞 busy，按钮不锁死
+                busy = false
+            }
         }
     }
 

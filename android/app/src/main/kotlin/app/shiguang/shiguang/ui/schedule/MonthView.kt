@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,19 +47,13 @@ import app.shiguang.core.model.ScheduleDay
 import app.shiguang.core.tokens.StScale
 import app.shiguang.core.tokens.StUi
 import app.shiguang.shiguang.ui.theme.LocalStColors
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 import java.time.LocalDate
 
 /**
  * 简易月历（ui-pages §4 只读；schedule_page.md §I+§H.1 实现级微度量已转正）：
  * 只读月网格 + 格子摘要渲染（状态点阵 P7 裁决全实心 + 🔥/🎂 微标 + 例外日标签）+
  * 点格跳日视图（过去的日程串起来）。翻月钮保留几号钳月末（MonthGrid 纯函数）。
+ * B6 类型化：ScheduleQueries JSON 在 VM 装载期单次映射，重组零重复解析。
  */
 @Composable
 fun MonthView(
@@ -67,7 +63,7 @@ fun MonthView(
     onMonthChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var data by remember(anchor.year, anchor.month) { mutableStateOf<JsonObject?>(null) }
+    var data by remember(anchor.year, anchor.month) { mutableStateOf<MonthOverviewData?>(null) }
     LaunchedEffect(anchor.year, anchor.month) {
         data = null
         data = runCatching { vm.monthOverview(anchor.year, anchor.monthValue) }.getOrNull()
@@ -81,9 +77,8 @@ fun MonthView(
         Spacer(Modifier.weight(1f))
     }.let { return }
     val palette = LocalStColors.current
-    val days = (d["days"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: emptyList()
-    val byDate = days.associateBy { (it["date"] as? JsonPrimitive)?.contentOrNull }
-    val todayIso = (d["today"] as? JsonPrimitive)?.contentOrNull ?: ""
+    val byDate = d.days.associateBy { it.date }
+    val todayIso = d.today
     val first = LocalDate.of(anchor.year, anchor.month, 1)
     val leadingBlanks = MonthGrid.leadingBlanks(first)
     val monthLen = first.lengthOfMonth()
@@ -164,7 +159,7 @@ fun MonthView(
 @Composable
 private fun CalendarCell(
     date: LocalDate,
-    data: JsonObject?,
+    data: MonthDayData?,
     todayIso: String,
     onPick: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
@@ -172,19 +167,29 @@ private fun CalendarCell(
     val palette = LocalStColors.current
     val iso = ScheduleDay.isoDate(date)
     val isToday = iso == todayIso
+    // B8 无障碍：月历格整体语义（纯色点阵对 TalkBack 不可读——日期+摘要串播报）
+    val cellDescription = buildString {
+        append("${date.monthValue}月${date.dayOfMonth}日")
+        if (data != null) {
+            append("，完成 ${data.done}，暂缓 ${data.missed}，提案 ${data.proposed}")
+            if (data.sparkDone) append("，含当日火种")
+            if (data.celebration) append("，含庆祝")
+            data.exception?.let { append("，$it") }
+        }
+    }
     val dots = buildList {
         if (data != null) {
-            repeat((data["done"] as? JsonPrimitive)?.intOrNull ?: 0) { add(Color(palette.safelineOn)) }
-            repeat((data["missed"] as? JsonPrimitive)?.intOrNull ?: 0) { add(Color(palette.safelineOff)) }
-            repeat((data["proposed"] as? JsonPrimitive)?.intOrNull ?: 0) { add(MaterialTheme.colorScheme.primary) }
-            repeat((data["human"] as? JsonPrimitive)?.intOrNull ?: 0) { add(Color(palette.textSecondary)) }
+            repeat(data.done) { add(Color(palette.safelineOn)) }
+            repeat(data.missed) { add(Color(palette.safelineOff)) }
+            repeat(data.proposed) { add(MaterialTheme.colorScheme.primary) }
+            repeat(data.human) { add(Color(palette.textSecondary)) }
         }
     }
     val shown = dots.take(4)
     val rest = dots.size - shown.size
-    val exception = (data?.get("exception") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
     Column(
         modifier
+            .semantics { contentDescription = cellDescription }
             .padding(StUi.monthCellMarginDp.dp)
             .then(
                 if (isToday) {
@@ -231,16 +236,16 @@ private fun CalendarCell(
         }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(StUi.monthDotSpacingDp.dp)) {
-            if ((data?.get("spark_done") as? JsonPrimitive)?.booleanOrNull == true) {
+            if (data?.sparkDone == true) {
                 Text("🔥", fontSize = StUi.monthGlyphSp.sp, lineHeight = StUi.monthGlyphSp.sp.times(1.2f))
             }
-            if ((data?.get("celebration") as? JsonPrimitive)?.booleanOrNull == true) {
+            if (data?.celebration == true) {
                 Text("🎂", fontSize = StUi.monthGlyphSp.sp, lineHeight = StUi.monthGlyphSp.sp.times(1.2f))
             }
         }
-        if (exception != null) {
+        if (data?.exception != null) {
             Text(
-                exception,
+                data.exception,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontSize = StUi.monthSmallTextSp.sp,

@@ -117,8 +117,9 @@ fun FactCard(
             }
         }
         if (!fact.badge.isNullOrEmpty()) {
+            val badge = fact.badge
             Text(
-                fact.badge!!,
+                badge ?: return,
                 modifier = Modifier
                     .padding(start = StUi.compactGapDp.dp)
                     .widthIn(max = StUi.voucherBadgeMaxWidthDp.dp),

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.shiguang.core.action.ActionException
+import app.shiguang.core.action.ActionErrorCode
 import app.shiguang.core.action.ActionPass
 import app.shiguang.core.action.BridgeRepositoryPort
 import app.shiguang.core.action.computeActionPasses
@@ -85,8 +86,8 @@ data class QuickNoteDraft(
 data class TomorrowSummary(val count: Int, val firstTime: String?, val firstLabel: String?)
 
 class TodayViewModel(
-    /** 仓储读端口（NowNextCard 装配消费；读面走 StateFlow/repo 读函数，K8 白名单族）。 */
-    val repo: BridgeRepositoryPort,
+    /** 仓储读端口（私有读面——B6 收回：UI 一律经 VM 读函数，Konsist K3）。 */
+    private val repo: BridgeRepositoryPort,
     private val time: TimeProvider,
 ) : ViewModel() {
 
@@ -154,20 +155,25 @@ class TodayViewModel(
 
     // ── 命令面（human actor；成功=revision 驱动自动刷新，失败=事件 3s message） ──
 
+    /** 块 id 空断言收敛（B7 清 !!）：id 缺失=数据畸形，抛 ActionException 经
+     *  launchCommand catch 走事件面反馈，不以 NPE 崩溃。 */
+    private fun ScheduleBlock.requireId(): String =
+        id ?: throw ActionException("块缺少 id，无法执行该操作", ActionErrorCode.INVALID_REQUEST)
+
     /** 遗留区三键·补勾（自动带补记标=命令层语义）。 */
     fun tickBlock(b: ScheduleBlock) = launchCommand {
-        handler.execute(ScheduleCommand.TickBlock(id = b.id!!, expectedVersion = b.version), actor = CommandActor.HUMAN)
+        handler.execute(ScheduleCommand.TickBlock(id = b.requireId(), expectedVersion = b.version), actor = CommandActor.HUMAN)
     }
 
     /** 遗留区三键·顺延今日。 */
     fun postponeBlock(b: ScheduleBlock, dateIso: String) = launchCommand {
-        handler.execute(ScheduleCommand.PostponeBlock(id = b.id!!, date = dateIso, expectedVersion = b.version), actor = CommandActor.HUMAN)
+        handler.execute(ScheduleCommand.PostponeBlock(id = b.requireId(), date = dateIso, expectedVersion = b.version), actor = CommandActor.HUMAN)
     }
 
     /** 遗留区三键·退回愿望池（§5.4 Day-2 补记附问：绑 plan 块融化成功后附
      *  「已花 X 分钟未入账，补记吗」——SnackBar 补记动作回传壳层走 retro_log）。 */
     fun meltBlock(b: ScheduleBlock) = launchCommand {
-        val r = handler.execute(ScheduleCommand.MeltBlock(id = b.id!!, expectedVersion = b.version), actor = CommandActor.HUMAN)
+        val r = handler.execute(ScheduleCommand.MeltBlock(id = b.requireId(), expectedVersion = b.version), actor = CommandActor.HUMAN)
         if (b.planId != null) {
             val x = ScheduleDay.spanMinutes(b.startMin.toInt(), b.endMin.toInt())
             _events.tryEmit(
@@ -198,13 +204,13 @@ class TodayViewModel(
 
     /** 手势·长按降档（AI 块坍缩 5 分钟火种胶囊；human 块命令层拒）。 */
     fun degradeBlock(b: ScheduleBlock) = launchCommand {
-        handler.execute(ScheduleCommand.DegradeBlock(id = b.id!!, expectedVersion = b.version), actor = CommandActor.HUMAN)
+        handler.execute(ScheduleCommand.DegradeBlock(id = b.requireId(), expectedVersion = b.version), actor = CommandActor.HUMAN)
     }
 
     /** 手势·换乘（候选已由 [swapCandidates] 挑选后带 targetPlanId 换入）。 */
     fun swapBlock(b: ScheduleBlock, targetPlanId: String) = launchCommand {
         val r = handler.execute(
-            ScheduleCommand.SwapBlock(id = b.id!!, targetPlanId = targetPlanId, expectedVersion = b.version),
+            ScheduleCommand.SwapBlock(id = b.requireId(), targetPlanId = targetPlanId, expectedVersion = b.version),
             actor = CommandActor.HUMAN,
         )
         _events.tryEmit(UiEvent(message = r.note ?: "已换乘", durationMs = 2000))
@@ -213,7 +219,8 @@ class TodayViewModel(
     /** 手势·换乘候选（轻 ViewModel 直查：候选列表属 UI 选择面，非命令）。 */
     suspend fun swapCandidates(b: ScheduleBlock): List<Plan> = withContext(Dispatchers.IO) {
         val span = ScheduleDay.spanMinutes(b.startMin.toInt(), b.endMin.toInt())
-        val anchor = ScheduleDay.tryParseIsoDate(b.date)!!
+        // date 畸形（ISO 解析失败）不崩溃：候选面降级为空池（B7 清 !!）
+        val anchor = ScheduleDay.tryParseIsoDate(b.date) ?: return@withContext emptyList()
         val busyPlans = (repo.blocksInRange(
             ScheduleDay.isoDate(anchor.minusDays(365)),
             ScheduleDay.isoDate(anchor.plusDays(30)),
@@ -228,26 +235,41 @@ class TodayViewModel(
             .sortedBy { it.estimate?.let { e -> kotlin.math.abs(e - span) } ?: Long.MAX_VALUE }
     }
 
-    /** 确认卡批量确认（§E 批量语义：单块 ActionException 吞错不中断，失败块留提案态）。 */
+    /** 确认卡批量确认（§E 批量语义：单块 ActionException 吞错不中断，失败块留提案态；
+     *  B7 吞错补反馈：终了汇总播报成败计数，失败走 error 事件面）。 */
     suspend fun confirmAllSuspend(proposed: List<ScheduleBlock>) {
         withContext(DbWriteQueue.dispatcher) {
+            var failed = 0
             for (b in proposed) {
-                runCatching {
-                    handler.execute(ScheduleCommand.ConfirmBlock(id = b.id!!, expectedVersion = b.version), actor = CommandActor.HUMAN)
-                }
+                val ok = runCatching {
+                    handler.execute(ScheduleCommand.ConfirmBlock(id = b.requireId(), expectedVersion = b.version), actor = CommandActor.HUMAN)
+                }.isSuccess
+                if (!ok) failed++
             }
+            emitBatchFeedback("确认", proposed.size, failed)
         }
     }
 
-    /** 确认卡批量否决（[reason] 可选回传 AI 下轮参考；null=无原因否决）。 */
+    /** 确认卡批量否决（[reason] 可选回传 AI 下轮参考；null=无原因否决；B7 同上补反馈）。 */
     suspend fun rejectAllSuspend(proposed: List<ScheduleBlock>, reason: String?) {
         withContext(DbWriteQueue.dispatcher) {
+            var failed = 0
             for (b in proposed) {
-                runCatching {
-                    handler.execute(ScheduleCommand.RejectBlock(id = b.id!!, reason = reason), actor = CommandActor.HUMAN)
-                }
+                val ok = runCatching {
+                    handler.execute(ScheduleCommand.RejectBlock(id = b.requireId(), reason = reason), actor = CommandActor.HUMAN)
+                }.isSuccess
+                if (!ok) failed++
             }
+            emitBatchFeedback("否决", proposed.size, failed)
         }
+    }
+
+    /** 批量终了汇总（B7）：全成静默（原行为），有失败播 error 事件留用户可感。 */
+    private fun emitBatchFeedback(verb: String, total: Int, failed: Int) {
+        if (failed <= 0) return
+        _events.tryEmit(
+            UiEvent(message = "$verb ${total - failed}/$total 项成功，$failed 项失败请重试", durationMs = 3000, error = true),
+        )
     }
 
     /** 电量三档（§D）：update_settings；low → reflow_day 水流重算 + 事件 3s（r.note ?? 已降档）。 */
@@ -277,11 +299,11 @@ class TodayViewModel(
     }
 
     suspend fun blockConfirm(b: ScheduleBlock): Boolean = blockSheetRun(b) {
-        handler.execute(ScheduleCommand.ConfirmBlock(id = b.id!!, expectedVersion = b.version), actor = CommandActor.HUMAN)
+        handler.execute(ScheduleCommand.ConfirmBlock(id = b.requireId(), expectedVersion = b.version), actor = CommandActor.HUMAN)
     }
 
     suspend fun blockReject(b: ScheduleBlock, reason: String?): Boolean = blockSheetRun(b) {
-        handler.execute(ScheduleCommand.RejectBlock(id = b.id!!, reason = reason), actor = CommandActor.HUMAN)
+        handler.execute(ScheduleCommand.RejectBlock(id = b.requireId(), reason = reason), actor = CommandActor.HUMAN)
     }
 
     /** 打卡（误触撤销链：restore_block toStatus=打卡前快照；5s 附「撤销」）。 */
@@ -289,7 +311,7 @@ class TodayViewModel(
         val prevStatus = b.status
         return try {
             val r = withContext(DbWriteQueue.dispatcher) {
-                handler.execute(ScheduleCommand.TickBlock(id = b.id!!, expectedVersion = b.version), actor = CommandActor.HUMAN)
+                handler.execute(ScheduleCommand.TickBlock(id = b.requireId(), expectedVersion = b.version), actor = CommandActor.HUMAN)
             }
             _events.tryEmit(
                 UiEvent(
@@ -311,11 +333,11 @@ class TodayViewModel(
     }
 
     suspend fun blockShift(b: ScheduleBlock): Boolean = blockSheetRun(b) {
-        handler.execute(ScheduleCommand.ShiftBlock(id = b.id!!, minutes = 30, expectedVersion = b.version), actor = CommandActor.HUMAN)
+        handler.execute(ScheduleCommand.ShiftBlock(id = b.requireId(), minutes = 30, expectedVersion = b.version), actor = CommandActor.HUMAN)
     }
 
     suspend fun blockAdjust(b: ScheduleBlock, startMin: Int, endMin: Int): Boolean = blockSheetRun(b) {
-        handler.execute(ScheduleCommand.AdjustBlockTime(id = b.id!!, startMin = startMin.toLong(), endMin = endMin.toLong(), expectedVersion = b.version), actor = CommandActor.HUMAN)
+        handler.execute(ScheduleCommand.AdjustBlockTime(id = b.requireId(), startMin = startMin.toLong(), endMin = endMin.toLong(), expectedVersion = b.version), actor = CommandActor.HUMAN)
     }
 
     // ── 块弹层/新建 sheet 装载面（VM 承载 repo 读——Konsist K3） ─────────────────
@@ -325,7 +347,7 @@ class TodayViewModel(
     }
 
     suspend fun factForBlock(b: ScheduleBlock): Artifact? = withContext(Dispatchers.IO) {
-        repo.artifactForBlock(b.id!!)?.let { Artifact.fromMap(it) }
+        repo.artifactForBlock(b.id ?: return@withContext null)?.let { Artifact.fromMap(it) }
     }
 
     /** 硬红线 human 通道角标（§9.3：绝不阻断仅提醒）——reason 按「：」切尾段。 */
@@ -495,14 +517,20 @@ class TodayViewModel(
         _hasDraft.value = !text.isNullOrBlank()
     }
 
-    // ── 周月视图读面透传（N6；周月只读无命令——anchor 变化重取，Dart FutureBuilder 同构） ──
+    // ── 周月视图读面（N6；周月只读无命令——anchor 变化重取，Dart FutureBuilder 同构；
+    //    B6 类型化：ScheduleQueries JSON 在 VM 装载期单次映射，UI 重组零重复解析）──
 
-    suspend fun weekOverview(anchor: java.time.LocalDate): JsonObject = withContext(Dispatchers.IO) {
-        ScheduleQueries(repo).weekOverview(anchor)
+    suspend fun weekOverview(anchor: java.time.LocalDate): WeekOverviewData = withContext(Dispatchers.IO) {
+        parseWeekOverview(ScheduleQueries(repo).weekOverview(anchor))
     }
 
-    suspend fun monthOverview(year: Int, month: Int): JsonObject = withContext(Dispatchers.IO) {
-        ScheduleQueries(repo).monthOverview(year, month)
+    suspend fun monthOverview(year: Int, month: Int): MonthOverviewData = withContext(Dispatchers.IO) {
+        parseMonthOverview(ScheduleQueries(repo).monthOverview(year, month))
+    }
+
+    /** 当前/下一个 glance 快照（B6 收回：NowNextCard 经此装载，不直连 repo）。 */
+    suspend fun nowNext(now: LocalDateTime): NowNextSnapshot = withContext(Dispatchers.IO) {
+        computeNowNext(repo, now)
     }
 
     /**
@@ -536,7 +564,7 @@ class TodayViewModel(
         val first = blocks.first()
         var label = first.label ?: ""
         if (label.isEmpty() && first.planId != null) {
-            label = repo.planById(first.planId!!)?.let { Plan.fromMap(it) }?.title ?: ""
+            label = first.planId?.let { repo.planById(it) }?.let { Plan.fromMap(it) }?.title ?: ""
         }
         TomorrowSummary(
             count = blocks.size,
@@ -558,6 +586,21 @@ class TodayViewModel(
         } catch (e: ActionException) {
             _events.tryEmit(UiEvent(message = e.message, durationMs = 3000))
         }
+    }
+
+    /** digest 区孤儿条目恢复（B11 拍板 2026-12-27，§8 冷藏线派生态）：既有
+     *  UpdatePlan archived=false 通道复用（PlansViewModel.restore 同构）；
+     *  成功=revision 驱动整页重载（条目自动退出），失败=事件 3s。 */
+    fun restoreOrphan(plan: Plan) = launchCommand {
+        handler.execute(
+            ScheduleCommand.UpdatePlan(
+                id = plan.id ?: throw ActionException("清单缺少 id，无法恢复", ActionErrorCode.INVALID_REQUEST),
+                archived = false,
+                expectedVersion = plan.version,
+            ),
+            actor = CommandActor.HUMAN,
+        )
+        _events.tryEmit(UiEvent(message = "已恢复「${plan.title}」", durationMs = 2000))
     }
 
     companion object {

@@ -22,7 +22,7 @@ object LaneLayout {
             var lane = 0
             while (lane < laneEnds.size && laneEnds[lane] > b.startMin) lane++
             if (lane == laneEnds.size) laneEnds.add(endAbs) else laneEnds[lane] = endAbs
-            lanes[b.id!!] = lane
+            b.id?.let { lanes[it] = lane }
         }
         return lanes
     }
@@ -38,7 +38,7 @@ object LaneLayout {
             val lanes = assignLanes(cluster)
             val maxLane = (lanes.values.maxOrNull() ?: -1) + 1
             val width = timelineWidthDp / maxLane
-            for (b in cluster) out.add(LaneSlot(b, lanes[b.id!!] ?: 0, width))
+            for (b in cluster) out.add(LaneSlot(b, b.id?.let { lanes[it] } ?: 0, width))
             cluster = mutableListOf()
             clusterEnd = -1L
         }

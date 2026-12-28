@@ -130,6 +130,25 @@ class NativeSqlRepository(private val store: SqlStore) : BridgeRepositoryPort {
         return JsonArray(rows.map { Plan.fromMap(rowToJson(it)).toMcpJson() })
     }
 
+    override suspend fun listPlansRaw(includeArchived: Boolean, parentId: String?): JsonElement {
+        // B11 管家派生专用（端口 KDoc）：行级直读含 updated_at——where 拼装与
+        // listPlans 同形，唯返回形换 Plan.toMap（行时间戳保留）
+        val where = mutableListOf<String>()
+        val args = mutableListOf<Any?>()
+        if (!includeArchived) where.add("archived = 0")
+        if (parentId != null) {
+            where.add("parent_id = ?")
+            args.add(parentId)
+        }
+        val rows = store.query(
+            "plans",
+            where = if (where.isEmpty()) null else where.joinToString(" AND "),
+            args = if (where.isEmpty()) null else args,
+            orderBy = "created_at DESC",
+        )
+        return JsonArray(rows.map { rowToJson(it) })
+    }
+
     private val planPatchColumns = setOf(
         "title", "spec", "notes", "open_items", "min_viable_action",
         "energy_level", "tool_required", "reward_spec", "importance",

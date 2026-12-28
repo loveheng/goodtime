@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.shiguang.core.model.Plan
 import app.shiguang.core.model.ScheduleBlock
 import app.shiguang.core.model.ScheduleDay
 import app.shiguang.core.tokens.StScale
@@ -28,14 +29,20 @@ import app.shiguang.shiguang.ui.theme.LocalStColors
  * 逐条三键——补勾（自动带补记标）/顺延今日/退回愿望池；missedAccent 米黄卡（绝不红）。
  * 守卫态与 Clean Slate 保护期整区淡出（SchedulePage 门控）；命令经 VM（D15），
  * 失败=事件 3s、成功=revision 驱动刷新（Dart _act 同构）。
+ * digest 区升级（B11 拍板 2026-12-27，§8 实现口径）：今日且有管家浮出时同区
+ * 追加「今天想聊聊」分节——孤儿/悬空/需澄清三类条目（文案组=ui-pages §9.3）。
  */
 @Composable
 fun LeftoverSection(
     data: ScheduleDayData,
     vm: TodayViewModel,
     modifier: Modifier = Modifier,
+    onOpenPlanDetail: (String) -> Unit = {},
 ) {
     val palette = LocalStColors.current
+    val digestItems = data.digestItems
+    val showDigest = data.isToday && digestItems.isNotEmpty()
+    if (data.leftovers.isEmpty() && !showDigest) return
     Card(
         modifier = modifier
             .padding(start = StScale.insetLg.dp, end = StScale.insetLg.dp, top = StScale.insetXs.dp, bottom = StScale.insetXs.dp)
@@ -47,10 +54,12 @@ fun LeftoverSection(
             Modifier.padding(StScale.insetMd.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(StScale.insetXs.dp),
         ) {
-            Text(
-                "昨日遗留 · ${data.leftovers.size} 条",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            if (data.leftovers.isNotEmpty()) {
+                Text(
+                    "昨日遗留 · ${data.leftovers.size} 条",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
             for (b in data.leftovers) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.width(StScale.insetXs.dp))
@@ -66,6 +75,64 @@ fun LeftoverSection(
                     TextButton(onClick = { vm.meltBlock(b) }) { Text("退回愿望池") }
                 }
             }
+            if (showDigest) {
+                // 分节间隔（insetXs 列距已铺；Spacer 语义行——不裸写 dp）
+                Text(
+                    "今天想聊聊 · ${digestItems.size} 条",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                for (item in digestItems) {
+                    DigestItemRow(item = item, vm = vm, onOpenPlanDetail = onOpenPlanDetail)
+                }
+            }
+        }
+    }
+}
+
+/** digest 区单条（B11 拍板 2026-12-27，ui-pages §9.3 文案组）：三型各异文案+动作钮。 */
+@Composable
+private fun DigestItemRow(
+    item: ScheduleDayData.DigestItem,
+    vm: TodayViewModel,
+    onOpenPlanDetail: (String) -> Unit,
+) {
+    val title = item.plan.title
+    when (item.kind) {
+        ScheduleDayData.DigestKind.ORPHAN -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(StScale.insetXs.dp))
+            Text(
+                "收起的旧想法 ·「$title」",
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            TextButton(onClick = { vm.restoreOrphan(item.plan) }) { Text("恢复") }
+        }
+        ScheduleDayData.DigestKind.DANGLING -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(StScale.insetXs.dp))
+            Text(
+                "「$title」已停滞，今天推进还是暂时挂起？",
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            TextButton(onClick = { item.plan.id?.let(onOpenPlanDetail) }) { Text("去排程") }
+        }
+        ScheduleDayData.DigestKind.CLARIFY -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(StScale.insetXs.dp))
+            Text(
+                buildString {
+                append("「$title」")
+                append(item.reason ?: "有待澄清问题")
+                },
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            TextButton(onClick = { item.plan.id?.let(onOpenPlanDetail) }) { Text("去澄清") }
         }
     }
 }

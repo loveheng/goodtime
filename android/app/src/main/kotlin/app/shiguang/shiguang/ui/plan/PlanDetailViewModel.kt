@@ -106,7 +106,7 @@ class PlanDetailViewModel(
             loading = false,
             editing = _uiState.value.editing,
             openItems = p.openItems,
-            subtree = subtree(p.id!!),
+            subtree = p.id?.let { subtree(it) } ?: emptyList(),
             version = p.version,
         )
     }
@@ -121,7 +121,7 @@ class PlanDetailViewModel(
                 ?: emptyList()
             for (k in kids) {
                 out.add(depth to k)
-                walk(k.id!!, depth + 1)
+                k.id?.let { walk(it, depth + 1) }
             }
         }
         walk(rootId, 1)
@@ -141,9 +141,10 @@ class PlanDetailViewModel(
     fun save() = launchCommand(failMs = 3000) {
         val s = _uiState.value
         val plan = s.plan ?: return@launchCommand
+        val planId = plan.id ?: return@launchCommand
         val r = handler.execute(
             ScheduleCommand.UpdatePlan(
-                id = plan.id!!,
+                id = planId,
                 title = title.value.trim().ifEmpty { null },
                 spec = spec.value.trim().ifEmpty { null },
                 notes = notes.value.trim().ifEmpty { null },
@@ -171,7 +172,7 @@ class PlanDetailViewModel(
         }
         val r = handler.execute(
             ScheduleCommand.UpdatePlan(
-                id = plan.id!!,
+                id = plan.id ?: return@launchCommand,
                 openItems = updated.map { OpenItemRef(question = it.question, answer = it.answer) },
                 expectedVersion = s.version,
             ),

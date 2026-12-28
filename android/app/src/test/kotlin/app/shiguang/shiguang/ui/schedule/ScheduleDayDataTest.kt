@@ -17,6 +17,7 @@ import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** ScheduleDayData 装配行为测试（Dart _load/DayData 镜像；JdbcSqlStore 真库装配）。 */
@@ -118,4 +119,70 @@ class ScheduleDayDataTest {
         assertTrue(d.blocks.isEmpty())
         assertFalse(d.isToday)
     }
+
+    // ---- digest 区管家浮出（B11 拍板 2026-12-27，§8 实现口径：仅今日装载）----
+
+    @Test
+    fun `今日 digest 三型浮出装载 孤儿悬空需澄清`() = runTest {
+        val store = JdbcSqlStore.inMemory()
+        ShiguangSchema.createAll(store)
+        val repo = NativeSqlRepository(store)
+        repo.settingsSet(buildJsonObject {
+            put("wake_time", 420)
+            put("sleep_time", 1380)
+        })
+        // 孤儿：无排期块池计划 + updated_at 15 天前（≥7 判龄线）
+        val orphan = repo.addPlan(buildJsonObject { put("title", "搁置的旧想法") })
+        val orphanId = orphan["id"]?.jsonPrimitive?.contentOrNull!!
+        store.rawUpdate("UPDATE plans SET updated_at = ? WHERE id = ?", listOf(oldMs(15), orphanId))
+        // 悬空：父计划 + 子块曾有 done 史、无未来块、无未决项
+        val parent = repo.addPlan(buildJsonObject { put("title", "考证流水线") })
+        val parentId = parent["id"]?.jsonPrimitive?.contentOrNull!!
+        val child = repo.addPlan(buildJsonObject {
+            put("title", "报名")
+            put("parent_id", parentId)
+        })
+        val childId = child["id"]?.jsonPrimitive?.contentOrNull!!
+        seedBlock(repo, "2026-11-14", 600, 660, status = "done", planId = childId)
+        // 需澄清：未答 open_items + 行龄 15 天前
+        val clarify = repo.addPlan(buildJsonObject { put("title", "待澄清项目") })
+        val clarifyId = clarify["id"]?.jsonPrimitive?.contentOrNull!!
+        repo.patchPlan(clarifyId, buildJsonObject {
+            put("open_items", app.shiguang.core.model.Plan.encodeOpenItems(
+                listOf(app.shiguang.core.model.OpenItem("预算多少？", answer = null)),
+            ))
+        }, expectedVersion = null)
+        store.rawUpdate("UPDATE plans SET updated_at = ? WHERE id = ?", listOf(oldMs(15), clarifyId))
+
+        val d = loadScheduleDay(repo, LocalDate.of(2026, 11, 15), LocalDateTime.of(2026, 11, 15, 12, 0))
+        val byKind = d.digestItems.groupBy { it.kind }
+        assertEquals(1, byKind[ScheduleDayData.DigestKind.ORPHAN]?.size, "孤儿入浮出（≥7 天判龄）")
+        assertEquals("搁置的旧想法", byKind[ScheduleDayData.DigestKind.ORPHAN]?.first()?.plan?.title)
+        assertEquals(1, byKind[ScheduleDayData.DigestKind.DANGLING]?.size, "悬空入浮出（三条件全立）")
+        assertEquals("考证流水线", byKind[ScheduleDayData.DigestKind.DANGLING]?.first()?.plan?.title)
+        assertEquals(1, byKind[ScheduleDayData.DigestKind.CLARIFY]?.size, "需澄清入浮出")
+        assertEquals("待澄清项目", byKind[ScheduleDayData.DigestKind.CLARIFY]?.first()?.plan?.title)
+        assertNotNull(byKind[ScheduleDayData.DigestKind.CLARIFY]?.first()?.reason, "需澄清带理由串")
+    }
+
+    @Test
+    fun `历史日回看 digest 恒空（回看不浮出）`() = runTest {
+        val store = JdbcSqlStore.inMemory()
+        ShiguangSchema.createAll(store)
+        val repo = NativeSqlRepository(store)
+        repo.settingsSet(buildJsonObject {
+            put("wake_time", 420)
+            put("sleep_time", 1380)
+        })
+        val orphan = repo.addPlan(buildJsonObject { put("title", "搁置的旧想法") })
+        val orphanId = orphan["id"]?.jsonPrimitive?.contentOrNull!!
+        store.rawUpdate("UPDATE plans SET updated_at = ? WHERE id = ?", listOf(oldMs(15), orphanId))
+        // 选历史日（today=11-15，selected=11-10）：账本视图零打扰——digest 不浮出
+        val d = loadScheduleDay(repo, LocalDate.of(2026, 11, 10), LocalDateTime.of(2026, 11, 15, 12, 0))
+        assertTrue(d.digestItems.isEmpty(), "历史日 digest 恒空")
+    }
+
+    private fun oldMs(daysAgo: Long): Long = java.time.Instant.parse(
+        LocalDate.parse("2026-11-15").minusDays(daysAgo).toString() + "T08:00:00Z",
+    ).toEpochMilli()
 }

@@ -23,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.shiguang.core.action.BridgeRepositoryPort
 import app.shiguang.core.model.ScheduleDay
 import app.shiguang.core.tokens.StColorsPalette
 import app.shiguang.core.tokens.StUi
@@ -34,14 +33,14 @@ import java.time.temporal.ChronoUnit
 
 @Composable
 fun NowNextCard(
-    repo: BridgeRepositoryPort,
+    load: suspend (LocalDateTime) -> NowNextSnapshot,
     now: LocalDateTime,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalStColors.current
     var snapshot by remember { mutableStateOf<NowNextSnapshot?>(null) }
     LaunchedEffect(now.truncatedTo(ChronoUnit.DAYS), now.minute) {
-        snapshot = computeNowNext(repo, now)
+        snapshot = load(now)
     }
     val s = snapshot ?: return
     if (s.current == null && s.next == null) return

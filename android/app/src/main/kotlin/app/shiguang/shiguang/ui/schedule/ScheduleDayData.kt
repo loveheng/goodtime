@@ -38,7 +38,19 @@ data class ScheduleDayData(
     val energy: String,
     val roam: Boolean,
     val artifactsByBlock: Map<String, JsonObject>,
+    /** digest 区管家浮出（B11 拍板 2026-12-27，仅今日装载）：孤儿/悬空/需澄清条目。 */
+    val digestItems: List<DigestItem> = emptyList(),
 ) {
+    /** 管家浮出条目（digest 区渲染消费；kind 三态 = ui-pages §9.3 文案组）。 */
+    data class DigestItem(
+        val kind: DigestKind,
+        val plan: Plan,
+        /** 理由串（需澄清域专用；孤儿/悬空为 null 用内置文案）。 */
+        val reason: String? = null,
+    )
+
+    /** 浮出面三型（§8：孤儿=冷藏线池计划 / 悬空=Dangling / 需澄清=数据巡检）。 */
+    enum class DigestKind { ORPHAN, DANGLING, CLARIFY }
     /** 当日黄金火种块（首个 isDaySpark 且非 melted；§0.4）。 */
     val spark: ScheduleBlock?
         get() = blocks.firstOrNull { it.isDaySpark && it.status != BlockStatus.MELTED }
@@ -124,6 +136,17 @@ suspend fun loadScheduleDay(
         val end = o?.strOf("end")
         start != null && end != null && start <= iso && end >= iso
     }
+    // digest 区管家浮出（B11 拍板 2026-12-27，§8 实现口径）：仅今日装载——
+    // 回看历史日不浮出（账本视图零打扰）；三查询纯派生零新增存储
+    val digestItems = if (iso == ScheduleDay.isoDate(today)) {
+        buildList {
+            for (p in queries.orphanDigest(now)) add(ScheduleDayData.DigestItem(ScheduleDayData.DigestKind.ORPHAN, p))
+            for (p in queries.danglingPlans(now)) add(ScheduleDayData.DigestItem(ScheduleDayData.DigestKind.DANGLING, p))
+            for ((p, reason) in queries.needsClarification(now)) {
+                add(ScheduleDayData.DigestItem(ScheduleDayData.DigestKind.CLARIFY, p, reason))
+            }
+        }
+    } else emptyList()
     return ScheduleDayData(
         wake = wake,
         sleepAdj = sleepAdj,
@@ -139,5 +162,6 @@ suspend fun loadScheduleDay(
         energy = settings.strOf("today_energy") ?: "normal",
         roam = roam,
         artifactsByBlock = artifactsByBlock,
+        digestItems = digestItems,
     )
 }

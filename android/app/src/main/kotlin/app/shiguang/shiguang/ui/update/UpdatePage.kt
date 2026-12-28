@@ -95,7 +95,7 @@ fun UpdatePage(
                         Card(Modifier.fillMaxWidth()) {
                             ListItem(
                                 headlineContent = { Text("公告") },
-                                supportingContent = { Text(ui.announcement!!) },
+                                supportingContent = { ui.announcement?.let { Text(it) } },
                                 leadingContent = { Icon(Icons.Outlined.Campaign, contentDescription = null) },
                             )
                         }

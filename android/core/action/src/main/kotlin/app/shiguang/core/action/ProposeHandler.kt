@@ -3,6 +3,7 @@ package app.shiguang.core.action
 import app.shiguang.core.model.FixedSlot
 import app.shiguang.core.model.ScheduleBlock
 import app.shiguang.core.model.ScheduleDay
+import app.shiguang.core.model.SettingsKeys
 import app.shiguang.core.model.parseExceptions
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -151,10 +152,10 @@ class ProposeHandler(private val repo: BridgeRepositoryPort) {
                 ActionErrorCode.SETTINGS_MISSING,
                 hint = "先经 update_settings 写入作息边界再 propose——绝不静默按 24h 空闲排（§6 校验铁律）",
             )
-        val sleep = settings["sleep_time"]?.toIntOrNull() ?: 1380
+        val sleep = settings["sleep_time"]?.toIntOrNull() ?: SettingsKeys.DEFAULT_SLEEP
         val sleepAdj = if (sleep <= wake) sleep + 1440 else sleep
 
-        if (!tryParseIso(cmd.date)) {
+        if (ScheduleDay.tryParseIsoDate(cmd.date) == null) {
             throw ActionException(
                 "date 非法：${cmd.date}（须 yyyy-MM-dd）",
                 ActionErrorCode.INVALID_REQUEST,
@@ -409,18 +410,5 @@ class ProposeHandler(private val repo: BridgeRepositoryPort) {
             },
             note = "提案已写入 ${cmd.date}：${items.size} 块待确认（proposed）",
         )
-    }
-
-    private fun tryParseIso(s: String): Boolean {
-        if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(s)) return false
-        return try {
-            java.time.LocalDate.of(
-                s.substring(0, 4).toInt(),
-                s.substring(5, 7).toInt(),
-                s.substring(8, 10).toInt(),
-            ).toString() == s
-        } catch (_: Exception) {
-            false
-        }
     }
 }

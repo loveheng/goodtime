@@ -1,8 +1,5 @@
 package app.shiguang.shiguang.ui.schedule
 
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.Test
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -33,19 +30,22 @@ class WeekMonthGridTest {
         assertEquals(LocalDate.of(2026, 3, 28), MonthGrid.shiftMonthPreservingDay(LocalDate.of(2026, 2, 28), 1))
     }
 
-    private fun blockJson(id: String, startMin: Int, endMin: Int): kotlinx.serialization.json.JsonObject =
-        buildJsonObject {
-            put("id", id)
-            put("start_min", startMin)
-            put("end_min", endMin)
-        }
+    private fun block(id: String, startMin: Int, endMin: Int) = WeekBlock(
+        id = id,
+        startMin = startMin,
+        endMin = endMin,
+        status = null,
+        isCelebration = false,
+        isHuman = false,
+        effectiveLabel = null,
+    )
 
     private fun laneOf(slots: List<WeekLaneSlot>, id: String): Int =
-        slots.first { (it.block["id"] as JsonPrimitive).content == id }.lane
+        slots.first { it.block.id == id }.lane
 
     @Test
     fun `周列车道 不重叠单车道`() {
-        val slots = layoutBlocks(listOf(blockJson("a", 600, 660), blockJson("b", 700, 760)), 112f)
+        val slots = layoutBlocks(listOf(block("a", 600, 660), block("b", 700, 760)), 112f)
         assertEquals(0, laneOf(slots, "a"))
         assertEquals(0, laneOf(slots, "b"))
         assertEquals(112f, slots[0].laneWidth)
@@ -53,7 +53,7 @@ class WeekMonthGridTest {
 
     @Test
     fun `周列车道 重叠切双车道 laneWidth 减半`() {
-        val slots = layoutBlocks(listOf(blockJson("a", 600, 700), blockJson("b", 650, 750)), 112f)
+        val slots = layoutBlocks(listOf(block("a", 600, 700), block("b", 650, 750)), 112f)
         assertEquals(0, laneOf(slots, "a"))
         assertEquals(1, laneOf(slots, "b"))
         assertEquals(56f, slots[0].laneWidth)
@@ -62,7 +62,7 @@ class WeekMonthGridTest {
     @Test
     fun `周列车道 greedy 复用释放车道`() {
         // a(600-700) b(650-750) c(700-800)：a 结束 700≤c 开始 → c 复用 a 车道（lane 0）
-        val slots = layoutBlocks(listOf(blockJson("a", 600, 700), blockJson("b", 650, 750), blockJson("c", 700, 800)), 112f)
+        val slots = layoutBlocks(listOf(block("a", 600, 700), block("b", 650, 750), block("c", 700, 800)), 112f)
         assertEquals(0, laneOf(slots, "a"))
         assertEquals(1, laneOf(slots, "b"))
         assertEquals(0, laneOf(slots, "c"))
@@ -72,7 +72,7 @@ class WeekMonthGridTest {
     @Test
     fun `周列车道 跨午夜 endAbs 加 1440`() {
         // a 跨午夜 1400-100（endAbs=1540）与 b 1440-1500 起点重叠 a 尾 → b 进车道 1
-        val slots = layoutBlocks(listOf(blockJson("a", 1400, 100), blockJson("b", 1440, 1500)), 112f)
+        val slots = layoutBlocks(listOf(block("a", 1400, 100), block("b", 1440, 1500)), 112f)
         assertEquals(0, laneOf(slots, "a"))
         assertEquals(1, laneOf(slots, "b"))
     }

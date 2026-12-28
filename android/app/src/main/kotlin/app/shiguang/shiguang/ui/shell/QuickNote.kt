@@ -165,7 +165,7 @@ fun QuickNoteSheet(
                             deadline = null
                             vm.onDraftMetaChanged(deadline = null)
                         },
-                    ) { Text(ScheduleDay.isoDate(deadline!!)) }
+                    ) { Text(deadline?.let { ScheduleDay.isoDate(it) }.orEmpty()) }
                 }
                 Spacer(Modifier.weight(1f))
                 Button(
@@ -196,11 +196,17 @@ fun QuickNoteSheet(
                 TextButton(
                     enabled = state.selectedDateMillis != null,
                     onClick = {
-                        val d = Instant.ofEpochMilli(state.selectedDateMillis!!)
-                            .atZone(ZoneOffset.UTC).toLocalDate()
-                        deadline = d
-                        vm.onDraftMetaChanged(deadline = d)
-                        showDatePicker = false
+                        // B7 清 !!：选择器回调竞态下 millis 缺失直接关窗不崩溃
+                        val millis = state.selectedDateMillis
+                        if (millis == null) {
+                            showDatePicker = false
+                        } else {
+                            val d = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneOffset.UTC).toLocalDate()
+                            deadline = d
+                            vm.onDraftMetaChanged(deadline = d)
+                            showDatePicker = false
+                        }
                     },
                 ) { Text("确定") }
             },

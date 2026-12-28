@@ -47,7 +47,7 @@ android {
         // P5 切包：flutter.targetSdkVersion/versionCode/versionName 固化
         //（targetSdk=Flutter 3.47 插件默认 36；version 取自退役 pubspec 1.3.0+44066）
         targetSdk = 36
-        versionCode = 44076
+        versionCode = 44077
         versionName = "1.3.0"
         val updateSourceUrl = (System.getenv("UPDATE_SOURCE_URL")
             ?: (project.findProperty("UPDATE_SOURCE_URL") as String?)).orEmpty()

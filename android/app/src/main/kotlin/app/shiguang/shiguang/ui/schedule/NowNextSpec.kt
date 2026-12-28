@@ -95,7 +95,7 @@ suspend fun computeNowNext(repo: BridgeRepositoryPort, now: LocalDateTime): NowN
         if (b == null) return null
         if (!b.label.isNullOrEmpty()) return b.label
         if (b.planId != null) {
-            val title = repo.planById(b.planId!!)?.strField("title")
+            val title = b.planId?.let { repo.planById(it) }?.strField("title")
             if (!title.isNullOrEmpty()) return title
         }
         return "(未命名)"

@@ -1,5 +1,6 @@
 package app.shiguang.core.action
 
+import app.shiguang.core.model.LocalClock
 import app.shiguang.core.model.ScheduleDay
 import app.shiguang.core.model.ScheduleRules
 import app.shiguang.core.model.SettingsKeys
@@ -39,8 +40,8 @@ class Housekeeper(private val repo: BridgeRepositoryPort) {
      */
     suspend fun dailyCut(now: LocalDateTime? = null): DailyCutStats {
         val raw = repo.settingsAll().toStringMap()
-        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: 420
-        val n = now ?: LocalDateTime.now()
+        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
+        val n = now ?: LocalClock.now()
         val today = ScheduleDay.scheduleDayOf(n, wake)
         val stale = repo.blocksInRange(
             ScheduleDay.isoDate(today.minusDays(ScheduleRules.DAILY_CUT_LOOKBACK_DAYS.toLong())),
@@ -76,9 +77,9 @@ class Housekeeper(private val repo: BridgeRepositoryPort) {
 
     /** 冷启动日切：每作息日至多执行一次（app_settings 内部键 last_daily_cut）。 */
     suspend fun dailyCutIfNeeded(now: LocalDateTime? = null) {
-        val n = now ?: LocalDateTime.now()
+        val n = now ?: LocalClock.now()
         val raw = repo.settingsAll().toStringMap()
-        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: 420
+        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
         val today = ScheduleDay.isoDate(ScheduleDay.scheduleDayOf(n, wake))
         if (raw["last_daily_cut"] == today) return
         dailyCut(now = n)

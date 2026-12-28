@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
@@ -283,10 +284,10 @@ private fun ComposeForm(
             }
         }
         item { SectionLabel(if (s.kind == ProposalKind.CONSENSUS) "候选时间" else "要做什么", null) }
-        items(s.steps.size) { i ->
+        itemsIndexed(s.steps, key = { _, step -> step.draft.stepId }) { i, step ->
             StepCard(
                 index = i,
-                step = s.steps[i].draft,
+                step = step.draft,
                 title = s.steps[i].title,
                 kind = s.kind,
                 selectedUids = s.selected.toList(),
@@ -367,7 +368,8 @@ private fun StepCard(
                     if (step.startsAtMs == null) {
                         "设置时段"
                     } else {
-                        "${fmt(step.startsAtMs!!)} – ${fmt(step.endsAtMs ?: step.startsAtMs!!)}"
+                        val starts = step.startsAtMs
+                        "${starts?.let { fmt(it) } ?: ""} – ${step.endsAtMs?.let { fmt(it) } ?: starts?.let { fmt(it) } ?: ""}"
                     },
                 )
             }

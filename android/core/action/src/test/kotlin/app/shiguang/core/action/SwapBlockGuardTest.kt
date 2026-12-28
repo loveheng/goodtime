@@ -24,7 +24,7 @@ import kotlin.test.assertFailsWith
  */
 class SwapBlockGuardTest {
 
-    private data class Fx(val repo: NativeSqlRepository, val residual: ResidualHandler, val blockId: String, val lightId: String)
+    private data class Fx(val repo: NativeSqlRepository, val residual: ScheduleOpsHandler, val blockId: String, val lightId: String)
 
     private suspend fun fixture(): Fx {
         val store = JdbcSqlStore.inMemory()
@@ -55,7 +55,7 @@ class SwapBlockGuardTest {
             put("postpone_count", 2)
         })
         val blockId = (block["id"] as JsonPrimitive).content
-        return Fx(repo, ResidualHandler(repo), blockId, lightId)
+        return Fx(repo, ScheduleOpsHandler(repo), blockId, lightId)
     }
 
     private suspend fun blockOn(repo: NativeSqlRepository): ScheduleBlock {

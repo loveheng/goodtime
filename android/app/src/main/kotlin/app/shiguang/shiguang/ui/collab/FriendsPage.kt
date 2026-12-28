@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PeopleOutline
@@ -206,9 +207,10 @@ private fun FriendsListBody(
             }
         }
         if (state.error != null) {
+            val error = state.error
             item {
                 Spacer(Modifier.height(StScale.insetMd.dp))
-                Text(state.error!!, fontSize = StUi.collabFootnoteSp.sp, color = Color(palette.textSecondary))
+                Text(error ?: return@item, fontSize = StUi.collabFootnoteSp.sp, color = Color(palette.textSecondary))
             }
         }
         if (pending.isNotEmpty()) {
@@ -217,7 +219,7 @@ private fun FriendsListBody(
                 SectionLabel("待确认", "对方确认后才算互加好友")
                 Spacer(Modifier.height(StScale.insetSm.dp))
             }
-            items(pending.size) { i -> PendingTile(pending[i], onRespond) }
+            items(pending, key = { it.userId }) { PendingTile(it, onRespond) }
         }
         if (accepted.isNotEmpty()) {
             item {
@@ -225,7 +227,7 @@ private fun FriendsListBody(
                 SectionLabel("已互加", null)
                 Spacer(Modifier.height(StScale.insetSm.dp))
             }
-            items(accepted.size) { i -> FriendTile(accepted[i], onVerify, onManage) }
+            items(accepted, key = { it.userId }) { FriendTile(it, onVerify, onManage) }
         }
         if (blocked.isNotEmpty()) {
             item {
@@ -233,7 +235,7 @@ private fun FriendsListBody(
                 SectionLabel("已拉黑", "无法与其协同")
                 Spacer(Modifier.height(StScale.insetSm.dp))
             }
-            items(blocked.size) { i -> FriendTile(blocked[i], null, onManage) }
+            items(blocked, key = { it.userId }) { FriendTile(it, null, onManage) }
         }
         if (state.friends.isEmpty() && state.error == null) {
             item {

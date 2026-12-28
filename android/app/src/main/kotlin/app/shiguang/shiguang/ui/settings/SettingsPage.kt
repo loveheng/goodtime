@@ -232,9 +232,12 @@ fun SettingsPage(
             }
         }
         Spacer(Modifier.height(StScale.insetLg.dp))
-        // ── 协同（账号摘要静态面挂账随协作轮——AccountSession 未装配） ──
-        SectionTitle("协同")
-        EntryRow(Icons.Outlined.AccountCircle, "协同账号", "登录后与好友协同日程") { onNavigate(ShiguangRoute.Account) }
+        // ── 协同（audit-hardening B13：入口门禁——RELAY_BASE_URL 未注入生产值时
+        //     功能不可用而入口恒显误导用户；未配置即不露脸，D27 落实） ──
+        if (app.shiguang.shiguang.BuildConfig.RELAY_BASE_URL.isNotEmpty()) {
+            SectionTitle("协同")
+            EntryRow(Icons.Outlined.AccountCircle, "协同账号", "登录后与好友协同日程") { onNavigate(ShiguangRoute.Account) }
+        }
         Spacer(Modifier.height(StScale.insetLg.dp))
         // ── 数据出口（exportAll 六键弹框复制） ──
         SettingsCard {

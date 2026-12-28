@@ -71,6 +71,7 @@ fun SchedulePage(
     onMelt: (ScheduleBlock) -> Unit = {},
     onSwap: (ScheduleBlock) -> Unit = {},
     onCreateFromEmpty: () -> Unit = {},
+    onOpenPlanDetail: (String) -> Unit = {},
 ) {
     val selectedIso by vm.selectedIso.collectAsState()
     var viewMode by rememberSaveable { mutableStateOf("day") } // §A 三段视图态（丢失点 #9）
@@ -149,6 +150,7 @@ fun SchedulePage(
                 onMelt = onMelt,
                 onSwap = onSwap,
                 onCreateFromEmpty = onCreateFromEmpty,
+                onOpenPlanDetail = onOpenPlanDetail,
             )
         }
     }
@@ -172,6 +174,7 @@ private fun DayView(
     onMelt: (ScheduleBlock) -> Unit = {},
     onSwap: (ScheduleBlock) -> Unit = {},
     onCreateFromEmpty: () -> Unit = {},
+    onOpenPlanDetail: (String) -> Unit = {},
 ) {
     val ui by vm.uiState.collectAsState()
     val selectedIso by vm.selectedIso.collectAsState()
@@ -216,7 +219,7 @@ private fun DayView(
         // 当前/下一个 glance（§3 派生；仅今日，Dart _DayView 纵向序镜像）
         val dTop = ui.data
         if (dTop?.isToday == true) {
-            NowNextCard(repo = vm.repo, now = now)
+            NowNextCard(load = vm::nowNext, now = now)
         }
         // 导航+工具行（compact 密度；日期行独占整行完整显示）
         Row(
@@ -294,11 +297,15 @@ private fun DayView(
         }
         val proposedAi = dData?.proposedAi.orEmpty()
         // 纵向序（Dart _DayView 镜像）：遗留区 / 守卫横幅 / 确认卡 → 时间轴主体
-        if (dData != null && !windDown && !dData.cleanSlate && dData.isToday && dData.leftovers.isNotEmpty()) {
-            LeftoverSection(data = dData, vm = vm)
+        // digest 区升级（B11 拍板 2026-12-27）：管家浮出非空也渲染（左遗留区仅
+        // missed 驱动旧门条件放宽——组件内自判空态消失）
+        if (dData != null && !windDown && !dData.cleanSlate && dData.isToday &&
+            (dData.leftovers.isNotEmpty() || dData.digestItems.isNotEmpty())
+        ) {
+            LeftoverSection(data = dData, vm = vm, onOpenPlanDetail = onOpenPlanDetail)
         }
         if (windDown) {
-            WindDownBanner(data = dData!!, vm = vm)
+            dData?.let { WindDownBanner(data = it, vm = vm) }
         } else if (dData?.cleanSlate == true && dData.isToday) {
             CleanSlateBanner()
         } else if (dData?.isToday == true && proposedAi.isNotEmpty()) {

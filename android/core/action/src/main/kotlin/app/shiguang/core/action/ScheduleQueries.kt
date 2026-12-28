@@ -3,7 +3,9 @@ package app.shiguang.core.action
 import app.shiguang.core.model.Artifact
 import app.shiguang.core.model.Background
 import app.shiguang.core.model.FixedSlot
+import app.shiguang.core.model.Plan
 import app.shiguang.core.model.ScheduleBlock
+import app.shiguang.core.model.LocalClock
 import app.shiguang.core.model.ScheduleDay
 import app.shiguang.core.model.ScheduleRules
 import app.shiguang.core.model.SettingsKeys
@@ -45,7 +47,7 @@ class ScheduleQueries(private val repo: BridgeRepositoryPort) {
 
     /** 服务端供时刻（§6）：null → 系统钟；非法串 → 拒绝，绝不静默回退。 */
     private fun serverNow(now: String?): LocalDateTime =
-        if (now == null) LocalDateTime.now()
+        if (now == null) LocalClock.now()
         else try {
             LocalDateTime.parse(now)
         } catch (_: Exception) {
@@ -95,8 +97,8 @@ class ScheduleQueries(private val repo: BridgeRepositoryPort) {
 
     suspend fun getHistory(now: String? = null, days: Int = 14): JsonObject {
         val raw = repo.settingsAll().toStringMap()
-        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: 0
-        val sleep = SettingsKeys.intOf(raw, SettingsKeys.SLEEP_TIME) ?: 1380
+        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
+        val sleep = SettingsKeys.intOf(raw, SettingsKeys.SLEEP_TIME) ?: SettingsKeys.DEFAULT_SLEEP
         val sleepAdj = if (sleep <= wake) sleep + 1440 else sleep
         val today = ScheduleDay.scheduleDayOf(serverNow(now), wake)
         val n = if (days < 1) 1 else if (days > 90) 90 else days
@@ -294,8 +296,8 @@ class ScheduleQueries(private val repo: BridgeRepositoryPort) {
 
     suspend fun getSchedule(now: String? = null, days: Int = 2): JsonObject {
         val raw = repo.settingsAll().toStringMap()
-        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: 0
-        val sleep = SettingsKeys.intOf(raw, SettingsKeys.SLEEP_TIME) ?: 1380
+        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
+        val sleep = SettingsKeys.intOf(raw, SettingsKeys.SLEEP_TIME) ?: SettingsKeys.DEFAULT_SLEEP
         val sleepAdj = if (sleep <= wake) sleep + 1440 else sleep
         val exceptions = parseExceptions(raw)
         val today = ScheduleDay.scheduleDayOf(serverNow(now), wake)
@@ -597,8 +599,8 @@ class ScheduleQueries(private val repo: BridgeRepositoryPort) {
      */
     suspend fun isBreakdown(now: LocalDateTime? = null): Boolean {
         val raw = repo.settingsAll().toStringMap()
-        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: 0
-        val today = ScheduleDay.scheduleDayOf(now ?: LocalDateTime.now(), wake)
+        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
+        val today = ScheduleDay.scheduleDayOf(now ?: LocalClock.now(), wake)
         val history = repo.blocksInRange(
             ScheduleDay.isoDate(today.minusDays(30)),
             ScheduleDay.isoDate(today),
@@ -617,6 +619,193 @@ class ScheduleQueries(private val repo: BridgeRepositoryPort) {
         if (lastActive == null) return false
         val last = ScheduleDay.tryParseIsoDate(lastActive) ?: return false
         return ChronoUnit.DAYS.between(last, today) >= ScheduleRules.BREAKDOWN_DAYS
+    }
+
+    // ---- 管家孤儿/冷藏派生（§8 B11 拍板 2026-12-27；纯派生零新增存储）------------------
+
+    /**
+     * 孤儿派生（§8 四轮评审修正口径）：池计划（parent_id IS NULL）且无任何排期块、
+     * updated_at 距 today ≥[ScheduleRules.ORPHAN_DIGEST_DAYS] 天。判龄基准 = 行级
+     * updated_at（经 [BridgeRepositoryPort.listPlansRaw]——MCP 快照形不含时间列，
+     * golden 向量钉样不波及）。updated_at 缺失的畸形行不判（跳过）。
+     * **域间互斥（B11 切片4 红测暴露补钉）**：有子树的父计划归悬空域、有未答
+     * open_items 归需澄清域——两类不混判孤儿（§8 三型各管一段，双重列条目
+     * 会破坏 digest 的「一计划一话题」心智）。
+     * 冷藏态 = 年龄 ≥ORPHAN_REFRIGERATE_DAYS（§8 同值 7 天：静默冷藏退出 digest，
+     * 仅显式整理翻出——本查询只分列，冷藏池翻出面属显式整理入口，B11 后续切片）。
+     */
+    suspend fun orphanDigest(now: LocalDateTime? = null): List<Plan> {
+        val raw = repo.settingsAll().toStringMap()
+        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
+        val today = ScheduleDay.scheduleDayOf(now ?: LocalClock.now(), wake)
+        val plans = (repo.listPlansRaw(includeArchived = false) as? JsonArray)
+            ?.mapNotNull { it as? JsonObject } ?: emptyList()
+        // 域间互斥面：有子树（悬空域）或有未答项（需澄清域）的计划不混判孤儿
+        val parentIds = plans.mapNotNull { p ->
+            (p["parent_id"] as? JsonPrimitive)?.contentOrNull
+        }.toHashSet()
+        val pendingItemIds = plans.filter { p ->
+            Plan.decodeOpenItems((p["open_items"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull)
+                .any { it.answer == null }
+        }.mapNotNull { p -> (p["id"] as? JsonPrimitive)?.contentOrNull }.toHashSet()
+        // 全量排期块 plan_id 集合（一次查询判「无排期」；跨窗不设限——孤儿语义含长期未排）
+        val scheduledIds = mutableSetOf<String>()
+        val lookback = today.minusDays(ScheduleRules.DAILY_CUT_LOOKBACK_DAYS.toLong())
+        for (b in (repo.blocksInRange(
+            ScheduleDay.isoDate(lookback), ScheduleDay.isoDate(today),
+        ) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
+            (b["plan_id"] as? JsonPrimitive)?.contentOrNull?.let { scheduledIds.add(it) }
+        }
+        val out = mutableListOf<Plan>()
+        for (p in plans) {
+            val id = (p["id"] as? JsonPrimitive)?.contentOrNull ?: continue
+            // 池计划（无父）判孤儿；有父计划走悬空域（B11 切片2），不混判
+            if ((p["parent_id"] as? JsonPrimitive)?.contentOrNull != null) continue
+            // 域间互斥：有子树（悬空域）/有未答项（需澄清域）归各自域
+            if (parentIds.contains(id) || pendingItemIds.contains(id)) continue
+            if (id in scheduledIds) continue
+            val updatedAt = (p["updated_at"] as? JsonPrimitive)?.longOrNull ?: continue
+            val ageDays = ChronoUnit.DAYS.between(
+                java.time.Instant.ofEpochMilli(updatedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+                today,
+            )
+            if (ageDays >= ScheduleRules.ORPHAN_DIGEST_DAYS) out.add(Plan.fromMap(p))
+        }
+        return out
+    }
+
+    /** 冷藏判定（§8 派生态）：年龄 ≥ORPHAN_REFRIGERATE_DAYS（7 天）→ 静默冷藏退出 digest。 */
+    fun isRefrigerated(p: Plan, today: LocalDate): Boolean {
+        val updatedAt = p.updatedAt ?: return false
+        val ageDays = ChronoUnit.DAYS.between(
+            java.time.Instant.ofEpochMilli(updatedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+            today,
+        )
+        return ageDays >= ScheduleRules.ORPHAN_REFRIGERATE_DAYS
+    }
+
+    // ---- 管家悬空 Dangling 派生（§3 概念表/§11 悬空巡检行；B11 切片2）------------------
+
+    /**
+     * 悬空 Dangling 派生（十一轮评审，2026-10-05 拍板）：父计划名下后代**曾有**
+     * done/confirmed 块（曾启动史），但当前无未来排期块（date > today）且无未决
+     * open_items——「曾转动、齿轮已停」。纯派生：判据全走块史与 plan 字段，
+     * 勿用 status 字段作「悬空」判据（§3 概念表明令）。
+     *
+     * 判据三条件（全部成立才判悬空，根计划粒度）：
+     * ① 曾启动史——根计划子树（≤3 级，§399 硬限）任一成员名下曾有 done/confirmed 块
+     *   （历史窗 = DAILY_CUT_LOOKBACK_DAYS 回扫，与日切同源；史块被日切转 missed 后
+     *   原 status 已改写——判据读「曾有史」需跨 status 族：missed 亦是 confirmed 的
+     *   后置态，同样计入曾启动）；
+     * ② 无未来排期——子树全成员当前无 date > today 的块（proposed/confirmed 皆算排期）；
+     * ③ 无未决 open_items——子树全成员 open_items 均 answer 非空（已答不算未决）。
+     * 返回 = 悬空根计划列表（子计划自身不重复列，断流警报挂根粒度——§3「父计划」措辞）。
+     */
+    suspend fun danglingPlans(now: LocalDateTime? = null): List<Plan> {
+        val raw = repo.settingsAll().toStringMap()
+        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
+        val today = ScheduleDay.scheduleDayOf(now ?: LocalClock.now(), wake)
+        val todayIso = ScheduleDay.isoDate(today)
+        // 全部未归档计划（含父子——悬空域按根计划判，遍历走 parent_id 组树）
+        val allPlans = (repo.listPlansRaw(includeArchived = false) as? JsonArray)
+            ?.mapNotNull { it as? JsonObject } ?: emptyList()
+        val byId = LinkedHashMap<String, Plan>()
+        val childrenOf = HashMap<String, MutableList<String>>()
+        for (p in allPlans) {
+            val plan = Plan.fromMap(p)
+            val id = plan.id ?: continue
+            byId[id] = plan
+            plan.parentId?.let { pid ->
+                childrenOf.getOrPut(pid) { mutableListOf() }.add(id)
+            }
+        }
+        // 根计划 = 无 parent_id（§3「父计划」=子树根；池计划无子树不判悬空）
+        val roots = byId.values.filter { it.parentId == null && (childrenOf[it.id] ?: emptyList()).isNotEmpty() }
+        if (roots.isEmpty()) return emptyList()
+        // 历史块（回扫窗内全 status 族）：曾启动史 = done/confirmed/missed（missed 为
+        // confirmed 后置态；proposed 从未启动不计）
+        val lookback = today.minusDays(ScheduleRules.DAILY_CUT_LOOKBACK_DAYS.toLong())
+        val historyBlocks = (repo.blocksInRange(
+            ScheduleDay.isoDate(lookback), ScheduleDay.isoDate(today.plusDays(30)), // 未来 30 天一并取（条件②判未来排期）
+        ) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val startedPlanIds = mutableSetOf<String>()
+        val futurePlanIds = mutableSetOf<String>()
+        for (b in historyBlocks) {
+            val pid = (b["plan_id"] as? JsonPrimitive)?.contentOrNull ?: continue
+            val status = blockStatus(b)
+            val date = blockDate(b) ?: continue
+            if (status == "done" || status == "confirmed" || status == "missed") startedPlanIds.add(pid)
+            if (date > todayIso && status != "missed" && status != "archived") futurePlanIds.add(pid)
+        }
+        val out = mutableListOf<Plan>()
+        for (root in roots) {
+            // 子树聚合（≤3 级硬限——§399 深度纪律与 FactRules.walk 同构）
+            val subtree = mutableListOf(root.id)
+            suspend fun walk(parentId: String, depth: Int) {
+                if (depth > 3) return
+                for (k in childrenOf[parentId] ?: emptyList()) {
+                    subtree.add(k)
+                    walk(k, depth + 1)
+                }
+            }
+            root.id?.let { walk(it, 1) }
+            // ① 曾启动史（子树任一成员）
+            val everStarted = subtree.any { it in startedPlanIds }
+            // ② 无未来排期（子树全成员）
+            val noFuture = subtree.none { it in futurePlanIds }
+            // ③ 无未决 open_items（子树全成员——任一未答项即不判）
+            val noPending = subtree.all { id ->
+                byId[id]?.openItems?.all { it.answer != null } ?: true
+            }
+            if (everStarted && noFuture && noPending) out.add(root)
+        }
+        return out
+    }
+
+    // ---- 管家数据巡检派生（§8「open_items 超龄、spec 长期空 → 需澄清标」；B11 切片3）----
+
+    /**
+     * 数据巡检需澄清派生（§8；阈值 B11 拍板 2026-12-27 补定值）：
+     * ① open_items 超龄——计划存在未答 open_items 且行级 updated_at 距 today ≥
+     *   [ScheduleRules.CLARIFY_STALE_DAYS]（14 天，与孤儿 7 天区分：未答澄清项
+     *   给 AI 更长消化窗）；
+     * ② spec 长期空——高阻力计划（importance 且 estimate ≥
+     *   [ScheduleRules.HIGH_RESISTANCE_MIN]（180min，§5 clarify 收尾同刻度））
+     *   spec 为空或纯空白；
+     * 任一命中即列入需澄清（判据为「AI 该去谈」——管家浮出、AI 消化，同孤儿域分工）。
+     * 判龄基准同孤儿域 = 行级 updated_at（[BridgeRepositoryPort.listPlansRaw]）。
+     * 返回 = 需澄清计划列表（含理由串，UI digest 区直接消费）。
+     */
+    suspend fun needsClarification(now: LocalDateTime? = null): List<Pair<Plan, String>> {
+        val raw = repo.settingsAll().toStringMap()
+        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
+        val today = ScheduleDay.scheduleDayOf(now ?: LocalClock.now(), wake)
+        val plans = (repo.listPlansRaw(includeArchived = false) as? JsonArray)
+            ?.mapNotNull { it as? JsonObject } ?: emptyList()
+        val out = mutableListOf<Pair<Plan, String>>()
+        for (p in plans) {
+            val plan = Plan.fromMap(p)
+            val id = plan.id ?: continue
+            // ① open_items 超龄（未答项在手 + 行龄过线）
+            val hasPending = plan.openItems.any { it.answer == null }
+            val updatedAt = plan.updatedAt
+            val staleAge = updatedAt != null && ChronoUnit.DAYS.between(
+                java.time.Instant.ofEpochMilli(updatedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+                today,
+            ) >= ScheduleRules.CLARIFY_STALE_DAYS
+            if (hasPending && staleAge) {
+                out.add(plan to "有待澄清问题搁置逾 ${ScheduleRules.CLARIFY_STALE_DAYS} 天")
+                continue
+            }
+            // ② spec 长期空（高阻力计划——importance 且预估 ≥180min）
+            val highResistance = plan.importance &&
+                (plan.estimate ?: 0L) >= ScheduleRules.HIGH_RESISTANCE_MIN
+            val specBlank = plan.spec.isNullOrBlank()
+            if (highResistance && specBlank) {
+                out.add(plan to "高阻力计划尚无写作思路（spec 空）")
+            }
+        }
+        return out
     }
 
     // ---- 周视图 / 简易月历投影（§4 三视图同源纪律：同一 blocksInRange 单查询派生）----
@@ -642,8 +831,8 @@ class ScheduleQueries(private val repo: BridgeRepositoryPort) {
         ) as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
         val raw = repo.settingsAll().toStringMap()
         val exceptions = parseExceptions(raw)
-        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: 0
-        val todayIso = ScheduleDay.isoDate(ScheduleDay.scheduleDayOf(now ?: LocalDateTime.now(), wake))
+        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
+        val todayIso = ScheduleDay.isoDate(ScheduleDay.scheduleDayOf(now ?: LocalClock.now(), wake))
         val byDate = LinkedHashMap<String, MutableList<JsonObject>>()
         for (b in blocks) {
             if (blockStatus(b) == "melted") continue // 无痕蒸发不进月历
@@ -689,8 +878,8 @@ class ScheduleQueries(private val repo: BridgeRepositoryPort) {
             ScheduleDay.isoDate(monday), ScheduleDay.isoDate(monday.plusDays(6)),
         ) as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
         val raw = repo.settingsAll().toStringMap()
-        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: 0
-        val sleep = SettingsKeys.intOf(raw, SettingsKeys.SLEEP_TIME) ?: 1380
+        val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
+        val sleep = SettingsKeys.intOf(raw, SettingsKeys.SLEEP_TIME) ?: SettingsKeys.DEFAULT_SLEEP
         val sleepAdj = if (sleep <= wake) sleep + 1440 else sleep
         val exceptions = parseExceptions(raw)
         val weekdayLabels = listOf("一", "二", "三", "四", "五", "六", "日")

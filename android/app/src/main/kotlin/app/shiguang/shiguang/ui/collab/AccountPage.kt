@@ -215,7 +215,7 @@ private fun AuthFormBody(
             label = { Text("密码") },
             placeholder = { Text("至少 8 位") },
             isError = form.error != null,
-            supportingText = { if (form.error != null) Text(form.error!!) },
+            supportingText = { form.error?.let { Text(it) } },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Password),
         )

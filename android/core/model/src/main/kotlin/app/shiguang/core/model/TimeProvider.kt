@@ -21,3 +21,20 @@ interface TimeProvider {
     /** 时钟事件热流（无粘滞/无重放；进程内广播驱动）。 */
     val ticks: SharedFlow<TimeSignal>
 }
+
+/**
+ * 进程级取时访问位（audit-hardening B3，ShiguangLog.release 同型先例——进程级
+ * 基建配置位，非领域状态）：缺省系统钟；宿主装配时覆写为 AndroidTimeProvider。
+ * action 层业务取时（作息日切割/分钟几何）一律走 [LocalClock.now]；库账
+ * created_at/updated_at 戳保持系统钟（CollabRepository 先例口径：仅库账用，
+ * 不涉时钟纪律）。
+ */
+object LocalClock {
+    @Volatile
+    var provider: TimeProvider = object : TimeProvider {
+        override fun now(): LocalDateTime = LocalDateTime.now()
+        override val ticks: SharedFlow<TimeSignal> = kotlinx.coroutines.flow.MutableSharedFlow()
+    }
+
+    fun now(): LocalDateTime = provider.now()
+}

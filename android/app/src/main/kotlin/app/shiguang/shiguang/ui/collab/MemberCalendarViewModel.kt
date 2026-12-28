@@ -177,7 +177,7 @@ class MemberCalendarViewModel(
                     put("sub_reason", result.subReason)
                     if (detail != null) put("detail", detail)
                     put("privacy", result.privacy)
-                    if (result.suggestReassign != null) put("suggest_reassign", result.suggestReassign!!)
+                    result.suggestReassign?.let { put("suggest_reassign", it) }
                 }
             }
         }

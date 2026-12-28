@@ -67,7 +67,7 @@ class TodayViewModelTest {
         val start = System.currentTimeMillis()
         while (!cond()) {
             mainDispatcher.scheduler.advanceUntilIdle()
-            if (System.currentTimeMillis() - start > timeoutMs) error("settle 超时; uiState=${vm.uiState.value} rev=${vm.repo.revision.value}")
+            if (System.currentTimeMillis() - start > timeoutMs) error("settle 超时; uiState=${vm.uiState.value} rev=${repo.revision.value}")
             delay(20)
         }
         mainDispatcher.scheduler.advanceUntilIdle()

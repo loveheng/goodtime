@@ -120,6 +120,18 @@ object ScheduleRules {
     /** Clean Slate 判定（ScheduleRules 既有口径）：断流天数阈值与 missed 总量阈值。 */
     const val BREAKDOWN_DAYS = 3
     const val BREAKDOWN_MISSED_TOTAL = 5
+
+    /** 管家孤儿判龄线（§8 B11 拍板 2026-12-27）：新孤儿 <7 天进 digest 由 AI 消化。 */
+    const val ORPHAN_DIGEST_DAYS = 7
+
+    /** 孤儿冷藏超龄线（§8）：超 7 天未动 → 静默冷藏退出 digest，仅显式整理翻出。 */
+    const val ORPHAN_REFRIGERATE_DAYS = 7
+
+    /** 数据巡检需澄清线（§8 B11 拍板 2026-12-27）：未答 open_items 超 14 天 → 需澄清标。 */
+    const val CLARIFY_STALE_DAYS = 14
+
+    /** 数据巡检高阻力判定（§5 clarify 收尾同刻度）：预估 ≥180min 的 importance 计划 spec 空即需澄清。 */
+    const val HIGH_RESISTANCE_MIN = 180
 }
 
 /**
@@ -200,6 +212,11 @@ object ArtifactRules {
 object SettingsKeys {
     const val WAKE_TIME = "wake_time"
     const val SLEEP_TIME = "sleep_time"
+
+    /** 作息缺省单源（audit-hardening B4：7:00 起床/23:00 睡觉——作息日语义锚，
+     *  各读面统一取用，禁再散落字面量；ProposeHandler 未初始化仍抛错不在此列）。 */
+    const val DEFAULT_WAKE = 420
+    const val DEFAULT_SLEEP = 1380
     const val TODAY_ENERGY = "today_energy"
     const val FILL_RATE_LIMIT = "fill_rate_limit"
     const val MIN_BLOCK_MINUTES = "min_block_minutes"

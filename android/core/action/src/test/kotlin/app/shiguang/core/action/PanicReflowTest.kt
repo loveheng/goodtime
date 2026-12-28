@@ -34,14 +34,14 @@ class PanicReflowTest {
     /** 与实现同构造的作息日今日（wake=420 默认 envelope 前提）。 */
     private fun todayIso(): String = ScheduleDay.isoDate(ScheduleDay.scheduleDayOf(LocalDateTime.now(), 420))
 
-    private suspend fun fixture(): Pair<NativeSqlRepository, ResidualHandler> {
+    private suspend fun fixture(): Pair<NativeSqlRepository, ScheduleOpsHandler> {
         val repo = freshRepo()
         // envelope 前提：作息边界已初始化（wake=420/sleep=1380）
         repo.settingsSet(buildJsonObject {
             put("wake_time", JsonPrimitive("420"))
             put("sleep_time", JsonPrimitive("1380"))
         })
-        return Pair(repo, ResidualHandler(repo))
+        return Pair(repo, ScheduleOpsHandler(repo))
     }
 
     private suspend fun seedBlock(

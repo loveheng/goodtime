@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -87,6 +89,8 @@ private fun EnergyToggle(current: String, onSelect: (String) -> Unit) {
             modifier = Modifier
                 .padding(horizontal = StUi.compactPadDp.dp)
                 .semantics { contentDescription = label }
+                // B8 触控目标：小号档位图标钳 48dp 物理触控面（触控 48dp 纪律）
+                .minimumInteractiveComponentSize()
                 .clickable(enabled = !selected) { onSelect(level) },
             fontSize = StUi.energyGlyphSp.sp,
             color = if (selected) primary else MaterialTheme.colorScheme.onSurfaceVariant,

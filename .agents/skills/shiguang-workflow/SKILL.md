@@ -1,6 +1,6 @@
 ---
 name: shiguang-workflow
-description: 拾光 shiguang（Flutter Android 日程台账 + 内嵌 MCP 服务端）工作流事实源：构建/测试/运行命令唯一出处、环境硬约束、经验教训维护协议。构建报错、跑测试、换机器前先读，命令勿凭记忆写；工具链踩坑查 context/lessons.md，改前落点定位查 docs/project/index.md（shiguang-index skill）。
+description: 拾光 shiguang（纯原生 Android 日程台账 + 内嵌 MCP 服务端，Kotlin + Compose；Flutter/Dart 已退役）工作流事实源：构建/测试/运行命令唯一出处、环境硬约束、经验教训维护协议。构建报错、跑测试、换机器前先读，命令勿凭记忆写；工具链踩坑查 context/lessons.md，改前落点定位查 docs/project/index.md（shiguang-index skill）。
 ---
 
 # shiguang · AI 开发工作流事实源

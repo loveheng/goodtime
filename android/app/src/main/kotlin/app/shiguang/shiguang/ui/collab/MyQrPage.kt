@@ -26,6 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +78,10 @@ fun MyQrPage(modifier: Modifier = Modifier) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when {
                     s.busy -> CircularProgressIndicator()
-                    s.qr != null -> QrImage(s.qr!!)
+                    s.qr != null -> {
+                        val qr = s.qr
+                        if (qr != null) QrImage(qr)
+                    }
                     else -> Text(
                         s.error ?: "出错了",
                         color = Color(palette.textSecondary),
@@ -99,31 +105,36 @@ fun MyQrPage(modifier: Modifier = Modifier) {
 @Composable
 private fun QrImage(content: String) {
     val sizePx = 720 // 240dp × 3x DPR 位图栅格（显示端钳 240dp，同介质可复采）
-    val bitmap = remember(content) {
-        val matrix = QRCodeWriter().encode(
-            content,
-            BarcodeFormat.QR_CODE,
-            sizePx,
-            sizePx,
-            mapOf(EncodeHintType.MARGIN to 0),
-        )
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        for (x in 0 until sizePx) {
-            for (y in 0 until sizePx) {
-                bmp.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    // B8：720×720 逐像素循环约 52 万次 setPixel，主线程执行卡帧——后台生成就绪前显示占位
+    val bitmap by produceState<Bitmap?>(initialValue = null, content) {
+        value = withContext(Dispatchers.Default) {
+            val matrix = QRCodeWriter().encode(
+                content,
+                BarcodeFormat.QR_CODE,
+                sizePx,
+                sizePx,
+                mapOf(EncodeHintType.MARGIN to 0),
+            )
+            Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).also { bmp ->
+                for (x in 0 until sizePx) {
+                    for (y in 0 until sizePx) {
+                        bmp.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                    }
+                }
             }
         }
-        bmp
     }
     Box(
         Modifier
             .background(Color.White, RoundedCornerShape(StUi.collabCardRadiusDp.dp))
             .padding(StScale.insetLg.dp),
     ) {
-        Image(
-            bitmap = bitmap.asImageBitmap(),
-            contentDescription = "我的名片二维码",
-            modifier = Modifier.size(StUi.collabQrSizeDp.dp),
-        )
+        bitmap?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = "我的名片二维码",
+                modifier = Modifier.size(StUi.collabQrSizeDp.dp),
+            )
+        }
     }
 }

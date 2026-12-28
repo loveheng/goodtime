@@ -50,6 +50,13 @@ interface BridgeRepositoryPort {
     /** [includeArchived]=false 只拉未归档（清单默认视图）；[parentId] 子树过滤。 */
     suspend fun listPlans(includeArchived: Boolean = false, parentId: String? = null): JsonElement
 
+    /**
+     * 行级直读（B11 管家派生专用，§8 拍板 2026-12-27）：返回含 updated_at 的裸行 JSON
+     * 数组（Plan.toMap 形）——listPlans 的 MCP 快照形钉 golden 向量键集不含时间列，
+     * 孤儿/冷藏判龄须读行级时间戳，不得改既有读面形状（工具面零波及）。
+     */
+    suspend fun listPlansRaw(includeArchived: Boolean = false, parentId: String? = null): JsonElement
+
     // ── settings（5+3+2+1+1 = 12 处）────────────────────────────────────────────
     suspend fun settingsAll(): JsonObject
     suspend fun settingsSet(values: JsonObject)
@@ -200,6 +207,11 @@ class DartBridgeRepository(
             if (includeArchived) put("include_archived", true)
             parentId?.let { put("parent_id", it) }
         }) ?: kotlinx.serialization.json.Json.parseToJsonElement("[]")
+
+    override suspend fun listPlansRaw(includeArchived: Boolean, parentId: String?): JsonElement =
+        // B11 派生专用（端口 KDoc）：桥面双轨期测试替身——Dart 侧同名通道未实现，
+        // 返回空表降级（生产面 NativeSqlRepository 行级直读；桥期管家派生零消费）
+        kotlinx.serialization.json.Json.parseToJsonElement("[]")
 
     override suspend fun settingsAll(): JsonObject =
         callObj("settingsAll", buildJsonObject { }) ?: buildJsonObject { }

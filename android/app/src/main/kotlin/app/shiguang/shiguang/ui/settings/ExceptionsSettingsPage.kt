@@ -218,8 +218,9 @@ internal fun DatePickDialog(
             TextButton(
                 enabled = state.selectedDateMillis != null,
                 onClick = {
+                    val millis = state.selectedDateMillis ?: return@TextButton
                     onConfirm(
-                        Instant.ofEpochMilli(state.selectedDateMillis!!)
+                        Instant.ofEpochMilli(millis)
                             .atZone(ZoneOffset.UTC).toLocalDate(),
                     )
                 },

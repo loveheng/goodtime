@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-24
+updated: 2026-12-27
 ---
 
 # 拾光（shiguang）——MCP 日程 app 设计
@@ -133,7 +133,7 @@ flowchart LR
 
 捕获默认落「不重要+不紧急」——所有事从愿望池出生，**被排期就是升格**。四象限政策写进 MCP `instructions`，不新增工具。复盘聚合含**分象限完成率**，Q2 完成率 = 本产品对用户生活的核心价值度量。可选设置「Q2 每日保底时长」记档不实现。
 
-## 6. MCP 工具面（十个）
+## 6. MCP 工具面（十四个，2026-12-27 勘误：十工具定格系 backgrounds/facts 双批 +4 前的旧账——CRUD 三 + settings 二 + update_fixed_slots + propose_schedule + adjust_blocks + get_schedule + get_history + suggest_user_setting + upsert_facts + upsert_background + merge_backgrounds + list_plans）
 
 | 工具 | 说明 |
 |---|---|
@@ -268,6 +268,8 @@ update_plan：spec="2026-11-20 期末考试，共 3 科：高等数学、大学�
 ```
 
 「需要判断」的部分归桌面 AI——管家把问题浮出来，AI 负责谈。
+
+**浮出面实现口径（B11 立项拍板 2026-12-27）**：上述「孤儿/悬空/数据巡检」三类浮出全部为**纯派生查询**（ScheduleQueries 扩展，零新增存储/零新增后台服务/零第二真相），计算时机挂既有冷启动日切（Housekeeper.dailyCutIfNeeded 同轮触发，日切只做状态迁移、派生读面按需算）；UI 承载 = 今日页既有「昨日遗留」区（LeftoverSection）**升级为 digest 区**——昨日遗留 + 孤儿（新）+ 悬空 + 需澄清条目同区并排，不新增页面。派生口径：孤儿 = 无排期块且 updated_at 超 7 天的池计划；冷藏 = 孤儿派生态 + 超 7 天（退出 digest 不催促，仅显式「整理清单」翻出）；悬空 = Dangling 定义原文口径（§3 概念表：曾有 done/confirmed 块、现无未来排期且无未决 open_items）；数据巡检 = open_items 超龄/spec 长期空 → 打「需澄清」标。文案先入 ui-pages §9 清单再上屏。四切片按序：①孤儿+冷藏派生 ②悬空 Dangling ③数据巡检 ④digest 区 UI 升级。
 
 晨间对齐入口：app 今日页顶部固定「昨日遗留」区 + AI 排程 SOP 第一步强制读遗留（两边同一份数据）。
 
@@ -425,7 +427,7 @@ update_plan：spec="2026-11-20 期末考试，共 3 科：高等数学、大学�
 |---|---|
 | `lib/mcp/` jsonrpc(36 行) + mcp_server(178 行) 框架层 | 原样搬，换 repo 类型，实装 prompts |
 | `lib/mcp/tools.dart`（1142 行） | **仅抄注册模式**（schema 注册/错误码/hint 传递），内容按拾光十工具重写 |
-| `mcp-bridge/stdio-bridge.mjs`（108 行）+ `e2e-check.mjs`（111 行） | 原样搬（bridge 侧 mDNS 除外，见预期修正②） |
+| ~~`mcp-bridge/stdio-bridge.mjs`（108 行）+ `e2e-check.mjs`（111 行）~~ | **P5 切包退役**（2026-12-27 勘误）：mcp-bridge 随 Flutter/Dart 物理退役离场，回环调试通道由原生 HttpTransport（adb reverse）承接 |
 | `lib/action/commands.dart`（1410 行）：CommandActor 传输层注入防载荷伪造、机器可读拒绝码+hint（AI 读错自纠）、CommandResult 回快照、FIFO 锁、乐观锁、防呆下沉 | Human-AI Parity 原版蓝本，模式照抄，代码按新域重写 |
 | `lib/data/db.dart`（477 行，迁移史已至 version=21）onUpgrade 分段迁移模式 ／ `lib/data/repository.dart`（1180 行）Repository 模式 | 模式照抄 |
 | `lib/service/foreground_task_init.dart`（35 行）前台服务统一通道 | **原样搬改渠道名**——注释含真机踩坑结论：Doze 下 MCP 应答须持 CPU 锁+Wi-Fi 锁，无锁即假死超时（管家/日切直接受益） |
@@ -453,3 +455,4 @@ update_plan：spec="2026-11-20 期末考试，共 3 科：高等数学、大学�
 | **社交分享/排行榜** | 日程是人类最私密的现实后花园，社交催生「展示自律」的虚荣日程 | 彻底单机本地持有，无点赞无朋友圈卡片，只对自己的真实生活负责 |
 
 工具面十个为 MVP 定格；四象限/澄清/拆解政策全部走 instructions 与 playbook，不靠加工具。
+| 管家浮出面立项（B11，audit-hardening） | 2026-12-27 用户拍板全量四切片按序施工：①孤儿+冷藏派生（无排期块且 updated_at 超 7 天的池计划；冷藏=孤儿+超龄派生态不新增存储）②悬空 Dangling（§3 概念表原文口径）③数据巡检（open_items 超龄/spec 长期空→需澄清标）④digest 区 UI（LeftoverSection 升级承载，不新增页面）。实现口径三裁决（D1/D3）：浮出面=既有昨日遗留区升级（非新卡）；计算时机=挂既有冷启动日切同轮（零新增后台服务/定时任务）；全部纯派生查询落 ScheduleQueries（零第二真相，SSOT §8 已补实现口径段）。估 5-8 人日 |

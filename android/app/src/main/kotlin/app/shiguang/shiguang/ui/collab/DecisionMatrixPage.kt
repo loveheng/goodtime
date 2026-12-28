@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -130,9 +131,9 @@ private fun MatrixBody(
         if (sorted.isEmpty()) {
             item { EmptyMatrix() }
         } else {
-            items(sorted.size) { i ->
+            items(sorted, key = { it.stepId }) { step ->
                 StepMatrixTile(
-                    step = sorted[i],
+                    step = step,
                     state = s,
                     onNudge = { sid, uid -> vm.nudge(sid, uid) },
                     onReassign = { sid, uid -> vm.reassign(sid, uid) },

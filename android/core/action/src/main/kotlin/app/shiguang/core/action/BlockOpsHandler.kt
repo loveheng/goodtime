@@ -255,17 +255,6 @@ class BlockOpsHandler(private val repo: BridgeRepositoryPort) {
     private fun clockOf(m: Int): String =
         "%02d:%02d".format((m % 1440) / 60, m % 60)
 
-    private fun tryParseIso(s: String): Boolean {
-        if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(s)) return false
-        return try {
-            java.time.LocalDate.of(
-                s.substring(0, 4).toInt(), s.substring(5, 7).toInt(), s.substring(8, 10).toInt(),
-            ).toString() == s
-        } catch (_: Exception) {
-            false
-        }
-    }
-
     /** 静态校验（Dart _proposeStaticError 逐字）：越界/零长/作息边界。 */
     private fun staticError(startMin: Int, endMin: Int, wake: Int, sleepAdj: Int): String? {
         if (startMin < 0 || startMin > 1439) return "start_min 越界（0..1439）"
@@ -292,7 +281,7 @@ class BlockOpsHandler(private val repo: BridgeRepositoryPort) {
 
     /** 墙与固定占用重叠检查（Dart _checkWalls 逐字）：例外日挂起工作类固定占用。 */
     private suspend fun checkWalls(date: String, startMin: Int, endMin: Int, excludeBlockId: String?) {
-        if (!tryParseIso(date)) {
+        if (ScheduleDay.tryParseIsoDate(date) == null) {
             throw ActionException("date 非法：$date（须 yyyy-MM-dd）", ActionErrorCode.INVALID_REQUEST)
         }
         val blocks = (repo.blocksOnDate(date) as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
@@ -342,7 +331,7 @@ class BlockOpsHandler(private val repo: BridgeRepositoryPort) {
                 ActionErrorCode.INVALID_REQUEST,
             )
         }
-        if (!tryParseIso(date)) {
+        if (ScheduleDay.tryParseIsoDate(date) == null) {
             throw ActionException("date 非法：$date", ActionErrorCode.INVALID_REQUEST)
         }
         val staticErr = staticError(startMin.toInt(), endMin.toInt(), env.wake, env.sleepAdj)
@@ -413,7 +402,7 @@ class BlockOpsHandler(private val repo: BridgeRepositoryPort) {
         val date = cmd.date ?: blockStr(b, "date") ?: ""
         val start = cmd.startMin ?: blockLong(b, "start_min") ?: 0L
         val end = cmd.endMin ?: blockLong(b, "end_min") ?: 0L
-        if (cmd.date != null && !tryParseIso(date)) {
+        if (cmd.date != null && ScheduleDay.tryParseIsoDate(date) == null) {
             throw ActionException("date 非法：$date", ActionErrorCode.INVALID_REQUEST)
         }
         val staticErr = staticError(start.toInt(), end.toInt(), env.wake, env.sleepAdj)

@@ -199,7 +199,10 @@ fun FactMountSheet(
                             modifier = Modifier.clickable(enabled = !busy) {
                                 scope.launch {
                                     busy = true
-                                    val ok = vm.mountTo(d.fact.id!!, p.id!!)
+                                    // B7 清 !!：id 缺失跳过挂载（sheet 内可重选，静默收口）
+                                    val factId = d.fact.id ?: return@launch.also { busy = false }
+                                    val planId = p.id ?: return@launch.also { busy = false }
+                                    val ok = vm.mountTo(factId, planId)
                                     busy = false
                                     if (ok) onDismiss()
                                 }
@@ -288,7 +291,9 @@ fun FactRemountSheet(
                 ListItem(
                     modifier = Modifier.clickable {
                         scope.launch {
-                            val ok = vm.remountTo(fact.id!!, p.id!!)
+                            val factId = fact.id ?: return@launch
+                            val planId = p.id ?: return@launch
+                            val ok = vm.remountTo(factId, planId)
                             if (ok) onDismiss()
                         }
                     },
@@ -320,12 +325,13 @@ fun UnattributedFactsPanel(
     }
 
     ShiguangBottomSheet(onDismissRequest = onDismiss) {
+        val items = list
         when {
-            list == null -> Box(
+            items == null -> Box(
                 Modifier.fillMaxWidth().height(StUi.factSheetLoadingDp.dp),
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
-            list!!.isEmpty() -> Text(
+            items.isEmpty() -> Text(
                 "未归属凭证都处理完了",
                 modifier = Modifier.fillMaxWidth().padding(StScale.insetXl.dp),
                 color = Color(palette.textSecondary),
@@ -341,7 +347,7 @@ fun UnattributedFactsPanel(
                     modifier = Modifier.padding(start = StScale.insetMd.dp, top = StScale.insetSm.dp, end = StScale.insetMd.dp, bottom = StScale.insetXs.dp),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                for (f in list!!) {
+                for (f in items) {
                     SwipeToDismissBox(
                         state = rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->

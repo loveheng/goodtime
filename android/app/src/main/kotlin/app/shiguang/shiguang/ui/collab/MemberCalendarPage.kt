@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Timeline
@@ -135,8 +136,7 @@ fun MemberCalendarPage(
                 contentPadding = PaddingValues(StScale.insetLg.dp),
                 verticalArrangement = Arrangement.spacedBy(StScale.insetLg.dp),
             ) {
-                items(s.bundles.size) { i ->
-                    val view = s.bundles[i]
+                items(s.bundles, key = { it.bundle.id }) { view ->
                     BundleCard(
                         view = view,
                         onRespond = { step -> responseFor = view.bundle to step },

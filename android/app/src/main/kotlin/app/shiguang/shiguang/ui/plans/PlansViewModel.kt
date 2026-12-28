@@ -154,11 +154,12 @@ class PlansViewModel(
 
     /** 左滑归档 + 撤销链（§D）：归档 CAS 成功后回传 fresh version 供撤销钮。 */
     suspend fun archiveWithUndo(plan: Plan) {
+        val planId = plan.id ?: return
         try {
             val r = withContext(DbWriteQueue.dispatcher) {
                 handler.execute(
                     ScheduleCommand.UpdatePlan(
-                        id = plan.id!!,
+                        id = planId,
                         archived = true,
                         expectedVersion = plan.version,
                     ),
@@ -193,7 +194,7 @@ class PlansViewModel(
     fun restore(plan: Plan) = launchCommand {
         handler.execute(
             ScheduleCommand.UpdatePlan(
-                id = plan.id!!,
+                id = plan.id ?: return@launchCommand,
                 archived = false,
                 expectedVersion = plan.version,
             ),
@@ -203,7 +204,7 @@ class PlansViewModel(
 
     /** 删除（长按 sheet 确认后）：失败=事件 3s。 */
     fun deletePlan(plan: Plan) = launchCommand {
-        handler.execute(ScheduleCommand.DeletePlan(plan.id!!), actor = CommandActor.HUMAN)
+        handler.execute(ScheduleCommand.DeletePlan(plan.id ?: return@launchCommand), actor = CommandActor.HUMAN)
     }
 
     private fun launchCommand(block: suspend () -> Unit) = viewModelScope.launch {

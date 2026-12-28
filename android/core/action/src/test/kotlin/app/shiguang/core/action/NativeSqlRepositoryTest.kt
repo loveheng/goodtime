@@ -118,7 +118,7 @@ class NativeSqlRepositoryTest {
     @Test
     fun `upsertFacts 全语义 raw建档→提炼回填→作废demote`() = runTest {
         val (store, repo) = freshRepo()
-        val handler = ResidualHandler(repo)
+        val handler = FactsHandler(repo)
         val plan = repo.addPlan(planRow("出差"))
         val planId = plan["id"]?.jsonPrimitive?.contentOrNull!!
         val blk = repo.addBlock(buildJsonObject {
@@ -188,7 +188,7 @@ class NativeSqlRepositoryTest {
     @Test
     fun `upsertFacts rule 锚漏生效窗即拒`() = runTest {
         val (_, repo) = freshRepo()
-        val handler = ResidualHandler(repo)
+        val handler = FactsHandler(repo)
         val e = assertFailsWith<ActionException> {
             handler.upsertFacts(
                 ScheduleCommand.UpsertFacts(
@@ -206,11 +206,12 @@ class NativeSqlRepositoryTest {
     fun `deleteArtifact demote 事务与 note 分叉`() = runTest {
         val (_, repo) = freshRepo()
         val handler = ResidualHandler(repo)
+        val facts = FactsHandler(repo)
         val blk = repo.addBlock(buildJsonObject {
             put("date", "2026-11-14"); put("start_min", 540); put("end_min", 600); put("source", "human")
         })
         val blockId = blk["id"]?.jsonPrimitive?.contentOrNull!!
-        val created = handler.upsertFacts(
+        val created = facts.upsertFacts(
             ScheduleCommand.UpsertFacts(
                 title = "票", origin = "shared", state = "structured",
                 category = "ticket", sourceKind = "booking", blockId = blockId,

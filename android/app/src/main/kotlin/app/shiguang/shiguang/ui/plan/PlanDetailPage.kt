@@ -182,7 +182,8 @@ private fun ViewBody(
     onOpenBackground: () -> Unit,
     onOpenFacts: () -> Unit,
 ) {
-    val plan = state.plan!!
+    // B7 清 !!：装配层仅 plan != null 时进入本体；null 时整块不渲染
+    val plan = state.plan ?: return
     val palette = LocalStColors.current
     val scheme = MaterialTheme.colorScheme
     Column(

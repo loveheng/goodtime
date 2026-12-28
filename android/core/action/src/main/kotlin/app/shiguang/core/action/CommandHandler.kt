@@ -1,5 +1,6 @@
 package app.shiguang.core.action
 
+import app.shiguang.core.model.ScheduleDay
 import app.shiguang.core.model.SettingsKeys
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -26,10 +27,14 @@ enum class CommandActor { HUMAN, AI }
 
 class CommandHandler(private val repo: BridgeRepositoryPort) {
 
-    /** 分域 handler（Dart 单类 dispatch 的 Kotlin 四件拆分——统一入口在本类）。 */
+    /** 分域 handler（Dart 单类 dispatch 的 Kotlin 五件拆分——统一入口在本类）。 */
     private val blockOps = BlockOpsHandler(repo)
     private val proposeHandler = ProposeHandler(repo)
     private val residual = ResidualHandler(repo)
+    private val scheduleOps = ScheduleOpsHandler(repo)
+    private val backgrounds = BackgroundsHandler(repo)
+    private val facts = FactsHandler(repo)
+    private val settings = SettingsHandler(repo)
 
     /** 执行单条命令——UI 与 AI 唯一的落库路径。写路径串行（FIFO 在 Dart 侧）。 */
     suspend fun execute(cmd: ScheduleCommand, actor: CommandActor): CommandResult {
@@ -92,8 +97,7 @@ class CommandHandler(private val repo: BridgeRepositoryPort) {
         }
     }
 
-    /** 统一分发（Dart CommandHandler.dispatch 全 26 命令等价）：分域路由，
-     *  swap/reflow/panic 三件双轨期桩自抛（ResidualHandler），postpone 待平移。 */
+    /** 统一分发（Dart CommandHandler.dispatch 全 26 命令等价）：分域路由。 */
     private suspend fun dispatch(cmd: ScheduleCommand, actor: CommandActor): CommandResult = when (cmd) {
         is ScheduleCommand.QuickCapture -> quickCapture(cmd)
         is ScheduleCommand.UpsertPlan -> upsertPlan(cmd)
@@ -108,26 +112,26 @@ class CommandHandler(private val repo: BridgeRepositoryPort) {
         is ScheduleCommand.DegradeBlock -> blockOps.degradeBlock(cmd)
         is ScheduleCommand.MeltBlock -> blockOps.meltBlock(cmd)
         is ScheduleCommand.RestoreBlock -> blockOps.restoreBlock(cmd)
-        is ScheduleCommand.QuickNoteDraft -> residual.quickNoteDraft(cmd)
-        is ScheduleCommand.PlaceBlock -> residual.placeBlock(cmd)
-        is ScheduleCommand.RetroLog -> residual.retroLog(cmd)
+        is ScheduleCommand.QuickNoteDraft -> scheduleOps.quickNoteDraft(cmd)
+        is ScheduleCommand.PlaceBlock -> scheduleOps.placeBlock(cmd)
+        is ScheduleCommand.RetroLog -> scheduleOps.retroLog(cmd)
         is ScheduleCommand.DeletePlan -> residual.deletePlan(cmd)
         is ScheduleCommand.DeleteArtifact -> residual.deleteArtifact(cmd)
-        is ScheduleCommand.UpdateSettings -> residual.updateSettings(cmd)
-        is ScheduleCommand.UpdateFixedSlots -> residual.updateFixedSlots(cmd)
-        is ScheduleCommand.UpsertBackground -> residual.upsertBackground(cmd, actor)
-        is ScheduleCommand.MergeBackgrounds -> residual.mergeBackgrounds(cmd, actor)
-        is ScheduleCommand.UpsertFacts -> residual.upsertFacts(cmd, actor)
-        is ScheduleCommand.SwapBlock -> residual.swapBlock(cmd)
-        is ScheduleCommand.ReflowDay -> residual.reflowDay(cmd)
-        is ScheduleCommand.PanicClear -> residual.panicClear(cmd)
+        is ScheduleCommand.UpdateSettings -> settings.updateSettings(cmd)
+        is ScheduleCommand.UpdateFixedSlots -> settings.updateFixedSlots(cmd)
+        is ScheduleCommand.UpsertBackground -> backgrounds.upsertBackground(cmd, actor)
+        is ScheduleCommand.MergeBackgrounds -> backgrounds.mergeBackgrounds(cmd, actor)
+        is ScheduleCommand.UpsertFacts -> facts.upsertFacts(cmd, actor)
+        is ScheduleCommand.SwapBlock -> scheduleOps.swapBlock(cmd)
+        is ScheduleCommand.ReflowDay -> scheduleOps.reflowDay(cmd)
+        is ScheduleCommand.PanicClear -> scheduleOps.panicClear(cmd)
         is ScheduleCommand.PostponeBlock -> blockOps.postponeBlock(cmd)
     }
 
     // ---- 核心辅助 ---------------------------------------------------------------
 
     private fun validateDeadline(deadline: String?) {
-        if (deadline != null && !tryParseIsoDate(deadline)) {
+        if (deadline != null && ScheduleDay.tryParseIsoDate(deadline) == null) {
             throw ActionException(
                 "deadline 非法：$deadline（须 yyyy-MM-dd）",
                 ActionErrorCode.INVALID_REQUEST,
@@ -176,21 +180,6 @@ class CommandHandler(private val repo: BridgeRepositoryPort) {
         hint = "直接在返回的 latest 快照上合并你的修改重试，不要重拉",
         data = latest?.let { buildJsonObject { put("code", "version_conflict"); put("latest", it) } },
     )
-
-    private fun tryParseIsoDate(s: String): Boolean {
-        if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(s)) return false
-        val parts = s.split("-")
-        val y = parts[0].toInt()
-        val m = parts[1].toInt()
-        val d = parts[2].toInt()
-        if (m < 1 || m > 12 || d < 1 || d > 31) return false
-        // 简化日历校验（与 Dart DateTime 构造验证等价——溢出日返回 false）
-        return try {
-            java.time.LocalDate.of(y, m, d).toString().substring(0, 10) == s
-        } catch (_: Exception) {
-            false
-        }
-    }
 
     // ---- planToJson（§11 snapshot 序列化口径） ------------------------------------
 
@@ -310,18 +299,5 @@ class CommandHandler(private val repo: BridgeRepositoryPort) {
             snapshot = fresh,
             note = "已更新",
         )
-    }
-}
-
-private fun tryParseIsoDate(s: String): Boolean {
-    if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(s)) return false
-    return try {
-        java.time.LocalDate.of(
-            s.substring(0, 4).toInt(),
-            s.substring(5, 7).toInt(),
-            s.substring(8, 10).toInt(),
-        ).toString() == s
-    } catch (_: Exception) {
-        false
     }
 }

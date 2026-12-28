@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,19 +47,12 @@ import app.shiguang.core.model.ScheduleDay
 import app.shiguang.core.tokens.StScale
 import app.shiguang.core.tokens.StUi
 import app.shiguang.shiguang.ui.theme.LocalStColors
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 import java.time.LocalDate
 
 /**
  * 周视图（ui-pages §4 只读；schedule_page.md §H+实现级微度量已转正）：只读 7 列
  * 网格（列时间窗同日视图聚焦窗）+ 块紧凑渲染（来源着色/单行截断/无手势）+ 点块跳
- * 日视图。数据经 VM 读面透传（anchor 变化重取，Dart FutureBuilder 同构）；
+ * 日视图。数据经 VM 类型化读面（B6：JSON 装载期单次映射，重组零重复解析）；
  * week_start/wake/sleep_adj/days 投影=Kotlin weekOverview 契约（23 测钉）。
  */
 @Composable
@@ -67,7 +63,7 @@ fun WeekView(
     onWeekChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var data by remember(anchor) { mutableStateOf<JsonObject?>(null) }
+    var data by remember(anchor) { mutableStateOf<WeekOverviewData?>(null) }
     LaunchedEffect(anchor) {
         data = null
         data = runCatching { vm.weekOverview(anchor) }.getOrNull()
@@ -81,13 +77,11 @@ fun WeekView(
         Spacer(Modifier.weight(1f))
     }.let { return }
     val palette = LocalStColors.current
-    val wake = (d["wake"] as? JsonPrimitive)?.intOrNull ?: 420
-    val sleepAdj = (d["sleep_adj"] as? JsonPrimitive)?.intOrNull ?: 1380
-    val windowMin = sleepAdj - wake
-    val weekStart = (d["week_start"] as? JsonPrimitive)?.contentOrNull
-        ?.let { ScheduleDay.tryParseIsoDate(it) } ?: anchor
+    val wake = d.wake
+    val windowMin = d.sleepAdj - wake
+    val weekStart = ScheduleDay.tryParseIsoDate(d.weekStart) ?: anchor
     val weekEnd = weekStart.plusDays(6)
-    val days = (d["days"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: emptyList()
+    val days = d.days
     val todayIso = ScheduleDay.isoDate(ScheduleDay.scheduleDayOf(vm.now.value, wake))
 
     Column(modifier.fillMaxSize()) {
@@ -118,13 +112,10 @@ fun WeekView(
                     // 列头行（行高=28dp 追加量）：D日 周X（今日 primary+bold）+例外日 🏖
                     Row(Modifier.height(StUi.weekColumnHeaderExtraDp.dp)) {
                         for (day in days) {
-                            val date = (day["date"] as? JsonPrimitive)?.contentOrNull
-                                ?.let { ScheduleDay.tryParseIsoDate(it) }
-                            val weekday = (day["weekday"] as? JsonPrimitive)?.contentOrNull ?: ""
-                            val exception = day["exception"] is JsonNull
+                            val date = ScheduleDay.tryParseIsoDate(day.date)
                             val isToday = date != null && ScheduleDay.isoDate(date) == todayIso
                             Text(
-                                "${date?.dayOfMonth ?: ""}日 周$weekday${if (exception) " 🏖" else ""}",
+                                "${date?.dayOfMonth ?: ""}日 周${day.weekday}${if (day.isException) " 🏖" else ""}",
                                 modifier = Modifier.width(WEEK_COLUMN_WIDTH.dp),
                                 textAlign = TextAlign.Center,
                                 style = MaterialTheme.typography.labelSmall,
@@ -151,18 +142,14 @@ private const val WEEK_COLUMN_WIDTH = 112f
 /** 周视图单列：小时分隔线（无时钟 label）+ fixed 纯色带 + 紧凑块（车道 greedy）。 */
 @Composable
 private fun WeekColumn(
-    day: JsonObject,
+    day: WeekDayData,
     wake: Int,
     windowMin: Int,
     todayIso: String,
     onPick: (LocalDate) -> Unit,
 ) {
     val palette = LocalStColors.current
-    val date = (day["date"] as? JsonPrimitive)?.contentOrNull
-        ?.let { ScheduleDay.tryParseIsoDate(it) } ?: return
-    val blocks = (day["blocks"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: emptyList()
-    val fixedOnDate = (day["fixed_on_date"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: emptyList()
-    val fixedSpillover = (day["fixed_spillover"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: emptyList()
+    val date = ScheduleDay.tryParseIsoDate(day.date) ?: return
 
     fun topOf(minutes: Int): Int = ((minutes - wake).coerceIn(0, windowMin) * StScale.dpPerMinute).toInt()
     fun heightOf(startMin: Int, endMin: Int): Int {
@@ -188,42 +175,35 @@ private fun WeekColumn(
             m += 60
         }
         // fixed 带纯色无圆角无 label（onDate top 钳窗内、spillover top=0）
-        for (s in fixedOnDate) {
-            val st = (s["start_min"] as? JsonPrimitive)?.intOrNull ?: 0
-            val en = (s["end_min"] as? JsonPrimitive)?.intOrNull ?: 0
+        for (s in day.fixedOnDate) {
             Box(
                 Modifier
-                    .offset(y = topOf(st).dp)
+                    .offset(y = topOf(s.startMin).dp)
                     .fillMaxWidth()
-                    .height(heightOf(st, en).dp)
+                    .height(heightOf(s.startMin, s.endMin).dp)
                     .background(Color(palette.fixedSlotBg)),
             )
         }
-        for (s in fixedSpillover) {
-            val en = (s["end_min"] as? JsonPrimitive)?.intOrNull ?: 0
+        for (s in day.fixedSpillover) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(heightOf(0, en).dp)
+                    .height(heightOf(0, s.endMin).dp)
                     .background(Color(palette.fixedSlotBg)),
             )
         }
         // 紧凑块（车道 greedy 列内独立实现：laneWidth=列宽/最大车道数，laneWidth−1 留缝）
-        for (item in layoutBlocks(blocks, WEEK_COLUMN_WIDTH)) {
+        for (item in layoutBlocks(day.blocks, WEEK_COLUMN_WIDTH)) {
             val b = item.block
-            val st = (b["start_min"] as? JsonPrimitive)?.intOrNull ?: 0
-            val en = (b["end_min"] as? JsonPrimitive)?.intOrNull ?: 0
-            val isProposed = (b["status"] as? JsonPrimitive)?.contentOrNull == ScheduleBlock.STATUS_PROPOSED
-            val isCelebration = (b["is_celebration"] as? JsonPrimitive)?.booleanOrNull == true
-            val isHuman = (b["source"] as? JsonPrimitive)?.contentOrNull == ScheduleBlock.SOURCE_HUMAN
+            val isProposed = b.status == ScheduleBlock.STATUS_PROPOSED
             Box(
                 Modifier
-                    .offset(x = (item.lane * item.laneWidth).dp, y = topOf(st).dp)
+                    .offset(x = (item.lane * item.laneWidth).dp, y = topOf(b.startMin).dp)
                     .width((item.laneWidth - StUi.weekLaneGapDp).dp)
-                    .height(heightOf(st, en).dp)
+                    .height(heightOf(b.startMin, b.endMin).dp)
                     .padding(StUi.weekBlockInsetDp.dp)
                     .background(
-                        if (isHuman) Color(palette.humanBlockBg) else MaterialTheme.colorScheme.primaryContainer,
+                        if (b.isHuman) Color(palette.humanBlockBg) else MaterialTheme.colorScheme.primaryContainer,
                         RoundedCornerShape(StUi.weekBlockCornerRadiusDp.dp),
                     )
                     .then(
@@ -233,7 +213,7 @@ private fun WeekColumn(
                                 MaterialTheme.colorScheme.primary,
                                 RoundedCornerShape(StUi.weekBlockCornerRadiusDp.dp),
                             )
-                        } else if (isCelebration) {
+                        } else if (b.isCelebration) {
                             Modifier.border(
                                 StUi.dividerWidthDp.dp,
                                 Color(palette.celebrationStroke),
@@ -246,8 +226,17 @@ private fun WeekColumn(
                     .clickable { onPick(date) }
                     .padding(StUi.weekBlockPadDp.dp),
             ) {
+                // B8 触控 48dp：紧凑块视觉尺寸不变（可低至 24dp 高），触控面经
+                // minimumInteractiveComponentSize 外扩（透明不改渲染）
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .minimumInteractiveComponentSize()
+                        .clickable { onPick(date) }
+                        .semantics { contentDescription = "${b.effectiveLabel ?: "未命名"}，${ScheduleDay.clockOf(b.startMin)} 到 ${ScheduleDay.clockOf(b.endMin)}" },
+                )
                 Text(
-                    (b["effective_label"] as? JsonPrimitive)?.contentOrNull ?: "(未命名)",
+                    b.effectiveLabel ?: "(未命名)",
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     fontSize = StUi.weekBlockTextSp.sp,
@@ -260,27 +249,25 @@ private fun WeekColumn(
 }
 
 /** 列内车道布局（Dart _layout 逐字镜像：简单 greedy 单数组 laneEnds，非日视图簇切分）。 */
-internal data class WeekLaneSlot(val block: JsonObject, val lane: Int, val laneWidth: Float)
+internal data class WeekLaneSlot(val block: WeekBlock, val lane: Int, val laneWidth: Float)
 
-internal fun layoutBlocks(blocks: List<JsonObject>, width: Float): List<WeekLaneSlot> {
-    val sorted = blocks.sortedBy { (it["start_min"] as? JsonPrimitive)?.intOrNull ?: 0 }
+internal fun layoutBlocks(blocks: List<WeekBlock>, width: Float): List<WeekLaneSlot> {
+    val sorted = blocks.sortedBy { it.startMin }
     val laneEnds = mutableListOf<Int>()
     val lanes = HashMap<String, Int>()
     var maxLane = 1
     for (b in sorted) {
-        val start = (b["start_min"] as? JsonPrimitive)?.intOrNull ?: 0
-        val end = (b["end_min"] as? JsonPrimitive)?.intOrNull ?: 0
-        val endAbs = if (end < start) end + 1440 else end
+        val endAbs = if (b.endMin < b.startMin) b.endMin + 1440 else b.endMin
         var lane = 0
-        while (lane < laneEnds.size && laneEnds[lane] > start) lane++
+        while (lane < laneEnds.size && laneEnds[lane] > b.startMin) lane++
         if (lane == laneEnds.size) laneEnds.add(endAbs) else laneEnds[lane] = endAbs
         if (lane + 1 > maxLane) maxLane = lane + 1
-        (b["id"] as? JsonPrimitive)?.contentOrNull?.let { lanes[it] = lane }
+        b.id?.let { lanes[it] = lane }
     }
     return sorted.map { b ->
         WeekLaneSlot(
             block = b,
-            lane = (b["id"] as? JsonPrimitive)?.contentOrNull?.let { lanes[it] } ?: 0,
+            lane = b.id?.let { lanes[it] } ?: 0,
             laneWidth = width / maxLane,
         )
     }

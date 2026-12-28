@@ -2,6 +2,7 @@ package app.shiguang.shiguang
 
 import android.content.Context
 import app.shiguang.core.action.NativeSqlRepository
+import app.shiguang.core.model.LocalClock
 import app.shiguang.core.model.SqlStore
 import app.shiguang.core.model.TimeProvider
 import app.shiguang.core.model.collab.AccountSession
@@ -55,7 +56,10 @@ class AppContainer(context: Context) {
     )
 
     /** 作息时钟端口（UI/VM 禁直取系统钟，一律经此）。 */
-    val time: TimeProvider = AndroidTimeProvider(context.applicationContext)
+    val time: TimeProvider = AndroidTimeProvider(context.applicationContext).also {
+        // B3 接线：action 层业务取时（作息日切割/分钟几何）同步指向平台时钟
+        LocalClock.provider = it
+    }
 
     /** 既有 sqflite 同名库（R1 双写者：与 Dart 主 isolate 共文件，WAL+busy_timeout=5000）。
      *  内部 dogfood 构建（applicationId .dogfood 后缀）切独立库文件——严禁与正式环境库共写

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.shiguang.core.action.ActionException
+import app.shiguang.core.action.ActionErrorCode
 import app.shiguang.core.action.BridgeRepositoryPort
 import app.shiguang.core.action.CommandActor
 import app.shiguang.core.action.CommandHandler
@@ -119,7 +120,7 @@ class PlanFactsViewModel(
     fun deleteArtifact(fact: Artifact) = viewModelScope.launch {
         try {
             val r = withContext(DbWriteQueue.dispatcher) {
-                handler.execute(ScheduleCommand.DeleteArtifact(fact.id!!), actor = CommandActor.HUMAN)
+                handler.execute(ScheduleCommand.DeleteArtifact(fact.id ?: throw ActionException("凭证缺少 id，无法删除", ActionErrorCode.INVALID_REQUEST)), actor = CommandActor.HUMAN)
             }
             _events.tryEmit(UiEvent(message = r.note ?: "已删除", durationMs = 2000))
         } catch (e: ActionException) {

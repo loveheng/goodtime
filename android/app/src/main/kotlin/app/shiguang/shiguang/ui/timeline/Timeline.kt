@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.shiguang.core.model.ScheduleBlock
 import app.shiguang.core.model.ScheduleDay
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.shiguang.core.tokens.StScale
 import app.shiguang.core.tokens.StUi
 import app.shiguang.shiguang.ui.block.BlockCard
@@ -100,6 +102,11 @@ fun Timeline(
                 .verticalScroll(scroll)
                 .padding(bottom = StScale.fabClearanceDp.dp)
                 .height(windowHeightDp)
+                // B8 无障碍：纯手势画布对 TalkBack 不可达——补窗口语义描述
+                .semantics {
+                    contentDescription =
+                        "今日时间轴，${ScheduleDay.clockOf(data.wake)} 到 ${ScheduleDay.clockOf(data.sleepAdj % 1440)}，点按空白处可补记"
+                }
                 .pointerInput(data.wake, data.sleepAdj, data.isToday) {
                     detectTapGestures { offset ->
                         val yDp = with(density) { offset.y.toDp().value }
