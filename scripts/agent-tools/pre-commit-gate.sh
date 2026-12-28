@@ -6,7 +6,7 @@
 # toolbox-script
 # format: v1
 # name: pre-commit-gate
-# summary: 提交前门禁：按改动范围分派 arch-guard（.dart/lib 改动）与 arch-guard-kotlin（.kt 改动）与 docs-lint（docs/ 改动），任一 FAIL 拒绝提交
+# summary: 提交前门禁：按改动范围分派 arch-guard-kotlin（.kt 改动）与 docs-lint（docs/ 改动），任一 FAIL 拒绝提交
 # trigger: pre-commit
 # after: arch-guard,docs-lint
 # cat: test

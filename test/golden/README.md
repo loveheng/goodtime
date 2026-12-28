@@ -1,54 +1,33 @@
 # test/golden/ · P0 黄金向量集
 
-跨实现对拍向量（native-migration §7 P0）：**Dart 与 Kotlin 双侧消费**，任一侧实现漂移即对拍红。
+原生迁移跨实现对拍向量（native-migration §7 P0）：**Kotlin 侧消费**，实现漂移即对拍红。
 向量文件为**只读契约**（dev-loop 测试写保护）——实现漂移时唯一出路是修实现，严禁改向量迁就实现。
+> P5 迁移后 Dart 侧基准执行器与生成器已随 Flutter 退役移除；向量集作为只读契约留存，由 JVM 单测消费。
 
 ## 文件清单
 
-| 文件 | 内容 | 生成器 |
+| 文件 | 内容 | Kotlin 对拍执行器 |
 |---|---|---|
-| `e2ee_sealing_vectors.json` | E2EE 封装往返·sealing（31 cases） | `tool/golden/gen_sealing_vectors.dart` |
-| `e2ee_freemask_vectors.json` | E2EE 封装往返·freemask（17 cases） | `tool/golden/gen_freemask_vectors.dart` |
-| `fsm_transition_vectors.json` | FSM 转移表（54 cases，Directive/Consensus/敲定后生命周期） | `tool/golden/gen_fsm_vectors.dart` |
-| `mcp_rejection_vectors.json` | 命令拒绝码·内核面（17 cases，JSON-RPC 协议码 + 分发 + 透传） | `tool/golden/gen_mcp_rejection_vectors.dart` |
-| `sqlite_schema_vectors.json` | SQLite Schema 快照（5 cases，全结构快照/升级同构/约束拒绝） | `tool/golden/gen_schema_vectors.dart`（flutter test 薄壳驱动） |
-| `mcp_toolface_vectors.json` | MCP tools/call 返回（23 cases，值泛化结构 + 领域码值级） | `tool/golden/gen_toolface_vectors.dart`（flutter test 薄壳驱动） |
-| `relay_proto_vectors.json` | relay proto 序列化字节（8 cases，含拍板三组边界） | `tool/golden/gen_proto_vectors.dart` |
-| `time_basis_vectors.json` | 时间基准（29 cases，作息日切割/ISO/闰日/epoch64） | `tool/golden/gen_time_vectors.dart` |
-| `model_json_vectors.json` | 领域模型 JSON 契约·Artifact 试点（14 cases，v 序/键序/防御/缺省） | `tool/golden/gen_model_vectors.dart` |
-| `models_vectors.json` | 领域模型三件（Plan/ScheduleBlock/Background，10 cases） | `tool/golden/gen_models_vectors.dart` |
-| `command_parse_vectors.json` | 命令解析契约（12 cases，fromJson 判别/严进/缺省） | `tool/golden/gen_command_parse_vectors.dart` |
-| `golden_e2ee_test.dart` | Dart 侧基准执行器（消费上述 E2EE 向量） | 人写 |
-| `golden_fsm_test.dart` | Dart 侧基准执行器（消费 FSM 向量） | 人写 |
-| `golden_mcp_test.dart` | Dart 侧基准执行器（消费 MCP 拒绝码向量） | 人写 |
-| `golden_schema_test.dart` | Dart 侧基准执行器（消费 Schema 向量） | 人写 |
-| `golden_toolface_test.dart` | Dart 侧基准执行器（消费 toolface 向量） | 人写 |
-| `golden_proto_test.dart` | Dart 侧基准执行器（消费 proto 字节向量） | 人写 |
-| `golden_time_test.dart` | Dart 侧基准执行器（消费时间基准向量） | 人写 |
-| `golden_model_test.dart` | Dart 侧基准执行器（消费模型向量；Kotlin 对拍=:core:model） | 人写 |
-| `golden_models_test.dart` | Dart 侧基准执行器（消费三模型向量；Kotlin=:core:model GoldenModelsTest） | 人写 |
-| `golden_command_parse_test.dart` | Dart 侧基准执行器（消费命令解析向量；Kotlin=:core:action） | 人写 |
+| `e2ee_sealing_vectors.json` | E2EE 封装往返·sealing（31 cases） | `:core:model GoldenE2eeTest` |
+| `e2ee_freemask_vectors.json` | E2EE 封装往返·freemask（17 cases） | `:core:model GoldenE2eeTest` |
+| `fsm_transition_vectors.json` | FSM 转移表（54 cases，Directive/Consensus/敲定后生命周期） | `:core:model GoldenFsmTransitionTest` |
+| `mcp_rejection_vectors.json` | 命令拒绝码·内核面（17 cases，JSON-RPC 协议码 + 分发 + 透传） | `:core:mcp GoldenMcpRejectionTest` |
+| `sqlite_schema_vectors.json` | SQLite Schema 快照（5 cases，全结构快照/升级同构/约束拒绝） | `:core:model GoldenSchemaVectorTest` |
+| `mcp_toolface_vectors.json` | MCP tools/call 返回（23 cases，值泛化结构 + 领域码值级） | `:core:mcp GoldenToolfaceTest` |
+| `relay_proto_vectors.json` | relay proto 序列化字节（8 cases，含拍板三组边界） | `:core:model GoldenProtoTest` |
+| `time_basis_vectors.json` | 时间基准（29 cases，作息日切割/ISO/闰日/epoch64） | 见向量集 `rules`（时间基准由 `:core:model` 单测覆盖） |
+| `model_json_vectors.json` | 领域模型 JSON 契约·Artifact 试点（14 cases，v 序/键序/防御/缺省） | `:core:model GoldenModelJsonTest` |
+| `models_vectors.json` | 领域模型三件（Plan/ScheduleBlock/Background，10 cases） | `:core:model GoldenModelsTest` |
+| `command_parse_vectors.json` | 命令解析契约（12 cases，fromJson 判别/严进/缺省） | `:core:action GoldenCommandParseTest` |
 
-## 生成与验证
+## 验证
 
 ```bash
-export PATH="$HOME/flutter/bin:$PATH"
-dart run tool/golden/gen_sealing_vectors.dart     # 确定性：全常量 nonce/种子，重复运行字节一致
-dart run tool/golden/gen_freemask_vectors.dart
-dart run tool/golden/gen_fsm_vectors.dart         # 确定性：全常量事件脚本与 server_at_ms
-dart run tool/golden/gen_mcp_rejection_vectors.dart  # 确定性：fake 工具面全常量
-flutter test tool/golden/gen_schema_boot_test.dart   # Schema 生成器经 flutter test 薄壳驱动
-                                                     # （db.dart 沾 sqflite→flutter 链，dart run 不可编译）
-flutter test tool/golden/gen_toolface_boot_test.dart # toolface 生成器薄壳（同因）
-dart run tool/golden/gen_proto_vectors.dart       # proto 生成码纯 Dart，直接 dart run
-dart run tool/golden/gen_time_vectors.dart        # 时间基准纯 Dart 函数族
-dart run tool/golden/gen_model_vectors.dart       # 模型 JSON 契约（试点 Artifact）
-dart run tool/golden/gen_models_vectors.dart      # 模型三件
-dart run tool/golden/gen_command_parse_vectors.dart  # 命令解析契约（纯 Dart）
-flutter test test/golden/                          # Dart 侧基准执行器 → 全绿 = 期望值已锁定
+cd android && ./gradlew test     # 全量 JVM 单测（含上述黄金向量对拍）
+toolbox run build-apk            # 含 arch-guard-kotlin 架构门槛
 ```
 
-生成器纪律：禁 Random、禁时钟；向量语义只取**既有测试已固化行为 + 标准算法原语**（AES-256-GCM / X25519 RFC 7748）；
+向量纪律：禁 Random、禁时钟；向量语义只取**既有测试已固化行为 + 标准算法原语**（AES-256-GCM / X25519 RFC 7748）；
 边界候选一律**不进**生成器，见文末候选清单。
 
 ## 向量集 JSON Schema（v1）
