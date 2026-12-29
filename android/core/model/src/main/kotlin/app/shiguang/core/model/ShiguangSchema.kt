@@ -3,7 +3,7 @@ package app.shiguang.core.model
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Schema 契约：台账库 12 表 v7 终态 DDL + 七段幂等迁移史。
+ * Schema 契约：台账库 13 表 v8 终态 DDL + 八段幂等迁移史。
  *
  * **契约红线：Schema 严禁变更**——权威出处 = test/golden/sqlite_schema_vectors.json
  * （PRAGMA 全结构 6 case）；DDL 文本抽取自 lib/data/db.dart（结构以向量仲裁，
@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
  */
 object ShiguangSchema {
 
-    const val VERSION = 7
+    const val VERSION = 8
 
     // ─── 全量建表（v7 终态；列序/可空/缺省与 db.dart createAll 逐字同构）──────────
 
@@ -61,6 +61,8 @@ object ShiguangSchema {
         is_day_spark INTEGER NOT NULL DEFAULT 0,
         is_celebration INTEGER NOT NULL DEFAULT 0,
         artifact_id TEXT,
+        note_id TEXT,
+        note_override TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         version INTEGER NOT NULL DEFAULT 0
@@ -68,6 +70,16 @@ object ShiguangSchema {
         "CREATE INDEX IF NOT EXISTS idx_blocks_date ON schedule_blocks(date)",
         "CREATE INDEX IF NOT EXISTS idx_blocks_plan ON schedule_blocks(plan_id)",
         "CREATE INDEX IF NOT EXISTS idx_blocks_artifact ON schedule_blocks(artifact_id)",
+        "CREATE INDEX IF NOT EXISTS idx_blocks_note ON schedule_blocks(note_id)",
+        """CREATE TABLE IF NOT EXISTS plan_notes (
+        id TEXT NOT NULL PRIMARY KEY,
+        plan_id TEXT NOT NULL REFERENCES plans(id),
+        content TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        version INTEGER NOT NULL DEFAULT 0
+      )""",
+        "CREATE INDEX IF NOT EXISTS idx_plan_notes_plan ON plan_notes(plan_id)",
         "CREATE INDEX IF NOT EXISTS idx_plans_parent ON plans(parent_id)",
         """CREATE TABLE IF NOT EXISTS backgrounds (
         id TEXT NOT NULL PRIMARY KEY,
@@ -198,6 +210,7 @@ object ShiguangSchema {
         if (oldVersion < 5) migrateV5(store)
         if (oldVersion < 6) migrateV6(store)
         if (oldVersion < 7) migrateV7(store)
+        if (oldVersion < 8) migrateV8(store)
         store.execute("PRAGMA user_version = $VERSION")
     }
 
@@ -261,6 +274,26 @@ object ShiguangSchema {
     suspend fun migrateV7(store: SqlStore) {
         addColumnIfMissing(store, "collab_steps", "starts_at_ms", "INTEGER")
         addColumnIfMissing(store, "collab_steps", "ends_at_ms", "INTEGER")
+    }
+
+    /** v7→v8：块绑定说明实体（2026-10-10 拍板，2026-12-30 用户采纳施工）——
+     *  plan_notes 独立说明表挂计划层（多块共享）+ blocks.note_id 引用绑定 +
+     *  blocks.note_override 单次覆盖本地列（拍板问答采纳，不入 note 表零孤儿清账）。 */
+    suspend fun migrateV8(store: SqlStore) {
+        store.execute(
+            """CREATE TABLE IF NOT EXISTS plan_notes (
+        id TEXT NOT NULL PRIMARY KEY,
+        plan_id TEXT NOT NULL REFERENCES plans(id),
+        content TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        version INTEGER NOT NULL DEFAULT 0
+      )""",
+        )
+        store.execute("CREATE INDEX IF NOT EXISTS idx_plan_notes_plan ON plan_notes(plan_id)")
+        addColumnIfMissing(store, "schedule_blocks", "note_id", "TEXT")
+        addColumnIfMissing(store, "schedule_blocks", "note_override", "TEXT")
+        store.execute("CREATE INDEX IF NOT EXISTS idx_blocks_note ON schedule_blocks(note_id)")
     }
 
     // ─── 内部件（公开供测试驱动）────────────────────────────────────────────────

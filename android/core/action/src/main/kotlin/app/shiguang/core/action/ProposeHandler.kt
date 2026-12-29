@@ -30,7 +30,11 @@ import kotlinx.serialization.json.put
  * 双轨期：blocksOnDate/fixedSlotsForDate/addPlan 经 BridgeRepositoryPort 桥回 Dart；
  * transaction 简化为逐个 delete + insert（桥调用天然串行，原子性由 Dart FIFO 保证）。
  */
-class ProposeHandler(private val repo: BridgeRepositoryPort) {
+class ProposeHandler(
+    private val repo: BridgeRepositoryPort,
+    /** 日历投影 hook（#3 切片 2：纯内存 human+pinned 阻隔块，propose 校验绕行；null=无投影）。 */
+    private val calendarProjection: (suspend (date: String) -> List<JsonObject>)? = null,
+) {
 
     private val json = Json { encodeDefaults = false }
 
@@ -163,7 +167,9 @@ class ProposeHandler(private val repo: BridgeRepositoryPort) {
         }
 
         val existing = repo.blocksOnDate(cmd.date)
-        val existingBlocks = (existing as? JsonArray)?.map { it.jsonObject } ?: emptyList()
+        val existingBlocks = ((existing as? JsonArray)?.map { it.jsonObject } ?: emptyList()) +
+            // 日历投影并入（#3 §4：纯内存 human+pinned 硬墙墙自动纳 walls，AI 排程绕行；失败静默降级空）
+            (calendarProjection?.invoke(cmd.date) ?: emptyList())
         val suspended = parseExceptions(settings).any { it.covers(cmd.date) }
         val resolved = if (suspended) {
             Pair(emptyList<FixedSlot>(), emptyList<FixedSlot>())
@@ -217,6 +223,20 @@ class ProposeHandler(private val repo: BridgeRepositoryPort) {
                 if (planCache[it.planId] == null) {
                     reject(i, "plan_id=${it.planId} 不存在",
                         hint = "先 list_plans 确认 id（默认只拉未归档计划）")
+                }
+            }
+            // ③.5 块绑定说明校验（v8）：note_ref 须存在且挂同一计划；note_ref/note_text 二选一
+            if (it.noteRef != null && it.noteText != null) {
+                reject(i, "note_ref 与 note_text 二选一（引用绑定或内联新建）",
+                    hint = "引用既有说明传 note_ref；要新写一条传 note_text")
+            }
+            if (it.noteRef != null && !rejections.any { r -> r["index"]?.jsonPrimitive?.longOrNull?.toInt() == i }) {
+                val note = repo.planNoteById(it.noteRef)
+                when {
+                    note == null -> reject(i, "note_ref=${it.noteRef} 不存在",
+                        hint = "先用 upsert_plan_note 建说明，或改传 note_text 内联新建")
+                    it.planId != null && (note["plan_id"]?.jsonPrimitive?.contentOrNull).let { p -> p != it.planId } ->
+                        reject(i, "note_ref=${it.noteRef} 挂在其他计划下（说明不可跨计划引用）")
                 }
             }
             if (rejections.any { it["index"]?.jsonPrimitive?.longOrNull?.toInt() == i }) continue
@@ -360,6 +380,24 @@ class ProposeHandler(private val repo: BridgeRepositoryPort) {
             }
             val now = System.currentTimeMillis()
             for (it in items) {
+                // 内联新建说明：同事务入 plan_notes（引用绑定 vs 内联新建二选一已在静态校验拒）
+                var noteId: String? = it.noteRef
+                if (noteId == null && it.noteText != null) {
+                    val pid = it.planId
+                        ?: throw ActionException(
+                            "note_text 内联新建需要项带 plan_id（说明挂计划层）",
+                            ActionErrorCode.INVALID_REQUEST,
+                        )
+                    noteId = repo.newId()
+                    txn.insert("plan_notes", buildJsonObject {
+                        put("id", noteId)
+                        put("plan_id", pid)
+                        put("content", it.noteText)
+                        put("created_at", now)
+                        put("updated_at", now)
+                        put("version", 0)
+                    })
+                }
                 val b = ScheduleBlock(
                     id = repo.newId(),
                     date = cmd.date,
@@ -377,6 +415,8 @@ class ProposeHandler(private val repo: BridgeRepositoryPort) {
                     createdAt = now,
                     updatedAt = now,
                     version = 0,
+                    noteId = noteId,
+                    noteOverride = it.noteOverride,
                 )
                 txn.insert("schedule_blocks", b.toMap())
                 inserted.add(b.toMcpJson())

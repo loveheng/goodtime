@@ -44,10 +44,12 @@ class NativeToolFace(
     private val repo: BridgeRepositoryPort,
     private val now: () -> LocalDateTime = { LocalDateTime.now() },
     private val weather: (suspend (location: String) -> JsonObject?)? = null,
+    /** 日历投影 hook（#3 切片 2：AppContainer 注入 CalendarProjectionProvider；null=无投影）。 */
+    private val calendarProjection: (suspend (date: String) -> List<JsonObject>)? = null,
 ) : McpToolFace {
 
-    private val handler = CommandHandler(repo)
-    private val queries = ScheduleQueries(repo)
+    private val handler = CommandHandler(repo, calendarProjection = calendarProjection)
+    private val queries = ScheduleQueries(repo, calendarProjection = calendarProjection)
 
     // 工具 schemas：lib/mcp/tools.dart toolSchemas() 逐字直译（P5 Dart 退役平移件），
     // 类路径资源装载（:core 纯 JVM，测试同源可用）；装载失败属工程装配缺陷，直接抛。
@@ -112,6 +114,7 @@ class NativeToolFace(
         "upsert_background" -> guarded("upsert_background", args)
         "merge_backgrounds" -> guarded("merge_backgrounds", args)
         "upsert_facts" -> guarded("upsert_facts", args)
+        "upsert_plan_note" -> guarded("upsert_plan_note", args)
         else -> throw McpRpcError("Unknown tool: $name", Err.INVALID_PARAMS)
     }
 

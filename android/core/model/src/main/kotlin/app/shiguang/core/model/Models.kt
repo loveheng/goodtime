@@ -189,6 +189,12 @@ data class ScheduleBlock(
     val createdAt: Long?,
     val updatedAt: Long?,
     val version: Long,
+    /** 块绑定说明（2026-10-10 拍板 v8）：noteId=plan_notes 引用（多块共享）；
+     *  noteOverride=单次覆盖本地文本（回落共享说明的块级改写）。 */
+    val noteId: String? = null,
+    val noteOverride: String? = null,
+    /** 日历投影标记（#3 切片 4 非持久字段：纯内存投影块识别——不进 toMap/DB，golden 向量零波及；fromMap 解析 _meta）。 */
+    val calendarProjection: Boolean = false,
 ) {
     companion object {
         const val SOURCE_HUMAN = "human"
@@ -224,6 +230,9 @@ data class ScheduleBlock(
                 createdAt = long("created_at"),
                 updatedAt = long("updated_at"),
                 version = long("version") ?: 0L,
+                noteId = str("note_id"),
+                noteOverride = str("note_override"),
+                calendarProjection = (map["_meta"] as? JsonObject)?.get("calendar_projection")?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
             )
         }
     }
@@ -242,6 +251,8 @@ data class ScheduleBlock(
         put("execution_quality", executionQuality)
         put("is_day_spark", if (isDaySpark) 1 else 0)
         put("is_celebration", if (isCelebration) 1 else 0)
+        if (noteId != null) put("note_id", noteId)
+        if (noteOverride != null) put("note_override", noteOverride)
         if (createdAt != null) put("created_at", createdAt)
         if (updatedAt != null) put("updated_at", updatedAt)
         put("version", version)
@@ -264,6 +275,8 @@ data class ScheduleBlock(
         put("execution_quality", executionQuality)
         put("is_day_spark", isDaySpark)
         put("is_celebration", isCelebration)
+        if (noteId != null) put("note_id", noteId)
+        if (noteOverride != null) put("note_override", noteOverride)
         put("version", version)
     }
 }

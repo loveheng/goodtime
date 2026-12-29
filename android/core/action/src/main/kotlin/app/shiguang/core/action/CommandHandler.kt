@@ -25,11 +25,15 @@ import kotlinx.serialization.json.put
  */
 enum class CommandActor { HUMAN, AI }
 
-class CommandHandler(private val repo: BridgeRepositoryPort) {
+class CommandHandler(
+    private val repo: BridgeRepositoryPort,
+    /** 日历投影 hook（#3 切片 2：透传 proposeHandler；null=无投影——VM 侧 human 命令零涉投影）。 */
+    private val calendarProjection: (suspend (date: String) -> List<JsonObject>)? = null,
+) {
 
     /** 分域 handler（Dart 单类 dispatch 的 Kotlin 五件拆分——统一入口在本类）。 */
     private val blockOps = BlockOpsHandler(repo)
-    private val proposeHandler = ProposeHandler(repo)
+    private val proposeHandler = ProposeHandler(repo, calendarProjection = calendarProjection)
     private val residual = ResidualHandler(repo)
     private val scheduleOps = ScheduleOpsHandler(repo)
     private val backgrounds = BackgroundsHandler(repo)
@@ -39,7 +43,36 @@ class CommandHandler(private val repo: BridgeRepositoryPort) {
     /** 执行单条命令——UI 与 AI 唯一的落库路径。写路径串行（FIFO 在 Dart 侧）。 */
     suspend fun execute(cmd: ScheduleCommand, actor: CommandActor): CommandResult {
         gate(cmd, actor)
-        return dispatch(cmd, actor)
+        val result = dispatch(cmd, actor)
+        return squeezeHook(cmd, result)
+    }
+
+    /**
+     * 挤压重算挂接（audit-hardening #2，§7 水流模型「人工块加入/顺延微调造成物理挤压时」）：
+     * place_block/shift_block 成功后判当日挤压（A+B 双判，见 [ScheduleOpsHandler.reflowSqueeze]），
+     * 命中则以重算摘要替换/追加 note 并携带 data.squeeze_reflow（含 undo 预像）。
+     * shift 的 date/窗口从落库后快照取（命令本身不带日期）。
+     */
+    private suspend fun squeezeHook(cmd: ScheduleCommand, result: CommandResult): CommandResult {
+        val (date, startMin, endMin) = when (cmd) {
+            is ScheduleCommand.PlaceBlock -> Triple(cmd.date, cmd.startMin.toInt(), cmd.endMin.toInt())
+            is ScheduleCommand.ShiftBlock -> {
+                val snap = result.snapshot ?: return result
+                val d = snap["date"]?.jsonPrimitive?.contentOrNull ?: return result
+                val s = snap["start_min"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: return result
+                val e = snap["end_min"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: return result
+                Triple(d, s, e)
+            }
+            else -> return result
+        }
+        val squeeze = scheduleOps.reflowSqueeze(date, startMin, endMin) ?: return result
+        return result.copy(
+            note = (result.note?.plus(" ") ?: "") + (squeeze.note ?: ""),
+            data = buildJsonObject {
+                result.data?.forEach { (k, v) -> put(k, v) }
+                put("squeeze_reflow", squeeze.data ?: buildJsonObject { })
+            },
+        )
     }
 
     private fun gate(cmd: ScheduleCommand, actor: CommandActor) {
@@ -52,6 +85,7 @@ class CommandHandler(private val repo: BridgeRepositoryPort) {
             is ScheduleCommand.DegradeBlock,
             is ScheduleCommand.MeltBlock,
             is ScheduleCommand.RestoreBlock,
+            is ScheduleCommand.RestoreReflow,
             is ScheduleCommand.ReflowDay,
             is ScheduleCommand.DeletePlan,
             is ScheduleCommand.ConfirmBlock,
@@ -62,6 +96,7 @@ class CommandHandler(private val repo: BridgeRepositoryPort) {
             is ScheduleCommand.PostponeBlock,
             is ScheduleCommand.DeleteArtifact,
             is ScheduleCommand.PanicClear,
+            is ScheduleCommand.DeletePlanNote,
             -> true
             else -> false
         }
@@ -124,8 +159,11 @@ class CommandHandler(private val repo: BridgeRepositoryPort) {
         is ScheduleCommand.UpsertFacts -> facts.upsertFacts(cmd, actor)
         is ScheduleCommand.SwapBlock -> scheduleOps.swapBlock(cmd)
         is ScheduleCommand.ReflowDay -> scheduleOps.reflowDay(cmd)
+        is ScheduleCommand.RestoreReflow -> scheduleOps.restoreReflow(cmd)
         is ScheduleCommand.PanicClear -> scheduleOps.panicClear(cmd)
         is ScheduleCommand.PostponeBlock -> blockOps.postponeBlock(cmd)
+        is ScheduleCommand.UpsertPlanNote -> scheduleOps.upsertPlanNote(cmd)
+        is ScheduleCommand.DeletePlanNote -> scheduleOps.deletePlanNote(cmd)
     }
 
     // ---- 核心辅助 ---------------------------------------------------------------

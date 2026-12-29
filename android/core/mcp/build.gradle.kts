@@ -31,3 +31,15 @@ dependencies {
     // toolface 对拍执行器：仓储行为测试用 :core:model 的 JdbcSqlStore 测试驱动（testFixtures 单源）
     testImplementation(testFixtures(project(":core:model")))
 }
+
+// prompts 内容与 docs/playbook 同源（schedule-app §7「skill 与 prompts 内容同源不分叉」纪律）：
+// 构建期 Sync 同步六 SOP 入本模块 resources，禁仓内复制副本——内容唯一出处恒为 docs/playbook/*.md。
+val syncPlaybookPrompts by tasks.registering(Sync::class) {
+    // Gradle 根=android/，docs/ 在仓库根（上一级）——路径写死仓库相对层级
+    from(rootProject.file("../docs/playbook"))
+    into(layout.buildDirectory.dir("generated/playbookResources/playbook"))
+    include("*.md")
+}
+
+sourceSets["main"].resources.srcDir(layout.buildDirectory.dir("generated/playbookResources"))
+tasks.named("processResources") { dependsOn(syncPlaybookPrompts) }

@@ -41,6 +41,15 @@ internal fun BlockBadges(
             color = Color.White,
         )
     }
+    if (badge.calendarBadge) {
+        // 📅 日历投影外部来源图标（#3 §10）：与灰底形态配套，钉在块左上
+        Text(
+            "📅",
+            modifier = modifier,
+            fontSize = StUi.badgeGlyphSp.sp,
+            color = textColor,
+        )
+    }
     if (block.isCelebration) {
         Text(
             "🎂",

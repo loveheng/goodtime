@@ -171,10 +171,16 @@ class AccountSession(
         return result
     }
 
-    /** 密码登录（已有账号；换机重装后的入口）。 */
+    /** 密码登录（已有账号；换机重装后的入口）。
+     *  登录成功后本机无协同身份 → 凭服务端金库静默恢复（v3 拍板「免密无感就绪」，
+     *  2026-12-30 用户拍板采纳）：服务端无金库（false）保持纯登录态；密码错/
+     *  信封坏抛 [RecoveryVaultException]——UI 必须明示「重新生成身份」后果。 */
     suspend fun login(username: String, password: String) {
         val uname = requireValidCredentials(username, password)
         establishSession(uname, password)
+        if (identityStore.load() == null) {
+            restoreIdentityFromVault(password = password, username = uname)
+        }
     }
 
     /** 退出登录：服务端拉黑双 token（尽力而为，离线不阻断）+ 本地清凭据。
@@ -246,6 +252,8 @@ class AccountSession(
             IdentityRecord(
                 userId = profile.userId,
                 sealedIdentityPrivateKey = sealedId,
+                // UNCERTAIN: signedPreKeyPub 空占位——换机还原后 SPK 公钥是否可由
+                // 服务端目录反查（或需金库扩载荷携带）待真机联调实证；不影响封存体解密。
                 signedPreKeyPub = ByteArray(0),
                 opkRemaining = 0,
                 sealedSignedPreKeyPrivate = sealedSpk,

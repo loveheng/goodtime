@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.shiguang.core.model.collab.AccountSession
+import app.shiguang.core.model.collab.RecoveryVaultException
 import app.shiguang.core.model.collab.isValidPassword
 import app.shiguang.core.model.collab.isValidUsername
 import app.shiguang.core.model.collab.relay.RelayAuthException
@@ -76,6 +77,9 @@ class AccountViewModel(
                 }
             } catch (e: RelayAuthException) {
                 _form.value = _form.value.copy(error = authErrorText(e))
+            } catch (e: RecoveryVaultException) {
+                // 金库恢复失败（密码错/信封坏）：登录态已建立，但必须明示后果——禁静默半盲。
+                toast("协同身份恢复失败（密码错误或金库已损坏）。可退出登录后重新注册新身份，原协同历史将无法在本机解密")
             } catch (e: IOException) {
                 _form.value = _form.value.copy(error = ErrNetwork)
             } finally {

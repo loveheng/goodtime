@@ -25,7 +25,7 @@
         "kind": "fresh_create_all"
       },
       "expect": {
-        "version": 7,
+        "version": 8,
         "tables": {
           "app_settings": {
             "columns": [
@@ -1094,6 +1094,20 @@
                 "pk": 0
               },
               {
+                "name": "note_id",
+                "type": "TEXT",
+                "notnull": 0,
+                "dflt": null,
+                "pk": 0
+              },
+              {
+                "name": "note_override",
+                "type": "TEXT",
+                "notnull": 0,
+                "dflt": null,
+                "pk": 0
+              },
+              {
                 "name": "pinned",
                 "type": "INTEGER",
                 "notnull": 1,
@@ -1168,6 +1182,14 @@
                 ]
               },
               {
+                "name": "idx_blocks_note",
+                "unique": 0,
+                "origin": "c",
+                "columns": [
+                  "note_id"
+                ]
+              },
+              {
                 "name": "idx_blocks_plan",
                 "unique": 0,
                 "origin": "c",
@@ -1177,6 +1199,79 @@
               },
               {
                 "name": "sqlite_autoindex_schedule_blocks_1",
+                "unique": 1,
+                "origin": "pk",
+                "columns": [
+                  "id"
+                ]
+              }
+            ],
+            "foreign_keys": [
+              {
+                "table": "plans",
+                "from": "plan_id",
+                "to": "id",
+                "on_update": "NO ACTION",
+                "on_delete": "NO ACTION"
+              }
+            ]
+          },
+          "plan_notes": {
+            "columns": [
+              {
+                "name": "content",
+                "type": "TEXT",
+                "notnull": 1,
+                "dflt": null,
+                "pk": 0
+              },
+              {
+                "name": "created_at",
+                "type": "INTEGER",
+                "notnull": 1,
+                "dflt": null,
+                "pk": 0
+              },
+              {
+                "name": "id",
+                "type": "TEXT",
+                "notnull": 1,
+                "dflt": null,
+                "pk": 1
+              },
+              {
+                "name": "plan_id",
+                "type": "TEXT",
+                "notnull": 1,
+                "dflt": null,
+                "pk": 0
+              },
+              {
+                "name": "updated_at",
+                "type": "INTEGER",
+                "notnull": 1,
+                "dflt": null,
+                "pk": 0
+              },
+              {
+                "name": "version",
+                "type": "INTEGER",
+                "notnull": 1,
+                "dflt": "0",
+                "pk": 0
+              }
+            ],
+            "indexes": [
+              {
+                "name": "idx_plan_notes_plan",
+                "unique": 0,
+                "origin": "c",
+                "columns": [
+                  "plan_id"
+                ]
+              },
+              {
+                "name": "sqlite_autoindex_plan_notes_1",
                 "unique": 1,
                 "origin": "pk",
                 "columns": [
@@ -1211,7 +1306,7 @@
         ]
       },
       "expect": {
-        "version": 7,
+        "version": 8,
         "tables": {
           "app_settings": {
             "columns": [
@@ -2280,6 +2375,20 @@
                 "pk": 0
               },
               {
+                "name": "note_id",
+                "type": "TEXT",
+                "notnull": 0,
+                "dflt": null,
+                "pk": 0
+              },
+              {
+                "name": "note_override",
+                "type": "TEXT",
+                "notnull": 0,
+                "dflt": null,
+                "pk": 0
+              },
+              {
                 "name": "pinned",
                 "type": "INTEGER",
                 "notnull": 1,
@@ -2354,6 +2463,14 @@
                 ]
               },
               {
+                "name": "idx_blocks_note",
+                "unique": 0,
+                "origin": "c",
+                "columns": [
+                  "note_id"
+                ]
+              },
+              {
                 "name": "idx_blocks_plan",
                 "unique": 0,
                 "origin": "c",
@@ -2363,6 +2480,79 @@
               },
               {
                 "name": "sqlite_autoindex_schedule_blocks_1",
+                "unique": 1,
+                "origin": "pk",
+                "columns": [
+                  "id"
+                ]
+              }
+            ],
+            "foreign_keys": [
+              {
+                "table": "plans",
+                "from": "plan_id",
+                "to": "id",
+                "on_update": "NO ACTION",
+                "on_delete": "NO ACTION"
+              }
+            ]
+          },
+          "plan_notes": {
+            "columns": [
+              {
+                "name": "content",
+                "type": "TEXT",
+                "notnull": 1,
+                "dflt": null,
+                "pk": 0
+              },
+              {
+                "name": "created_at",
+                "type": "INTEGER",
+                "notnull": 1,
+                "dflt": null,
+                "pk": 0
+              },
+              {
+                "name": "id",
+                "type": "TEXT",
+                "notnull": 1,
+                "dflt": null,
+                "pk": 1
+              },
+              {
+                "name": "plan_id",
+                "type": "TEXT",
+                "notnull": 1,
+                "dflt": null,
+                "pk": 0
+              },
+              {
+                "name": "updated_at",
+                "type": "INTEGER",
+                "notnull": 1,
+                "dflt": null,
+                "pk": 0
+              },
+              {
+                "name": "version",
+                "type": "INTEGER",
+                "notnull": 1,
+                "dflt": "0",
+                "pk": 0
+              }
+            ],
+            "indexes": [
+              {
+                "name": "idx_plan_notes_plan",
+                "unique": 0,
+                "origin": "c",
+                "columns": [
+                  "plan_id"
+                ]
+              },
+              {
+                "name": "sqlite_autoindex_plan_notes_1",
                 "unique": 1,
                 "origin": "pk",
                 "columns": [

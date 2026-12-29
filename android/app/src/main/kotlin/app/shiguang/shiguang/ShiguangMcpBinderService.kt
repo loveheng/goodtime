@@ -43,7 +43,7 @@ class ShiguangMcpBinderService : GoodHubPluginService(SERVER_ID, SERVER_TITLE) {
 
     /** P5 切包形态：schemas 与 call 全走容器内原生工具面；onSuggestion 挂容器总线（壳层 SnackBar 8s）。 */
     private val kotlinServer: McpServer by lazy {
-        McpServer(toolFace = container.toolFace).apply {
+        McpServer(toolFace = container.toolFace, promptFace = container.promptFace).apply {
             onSuggestion = { args -> container.suggestionBus.tryEmit(args) }
         }
     }

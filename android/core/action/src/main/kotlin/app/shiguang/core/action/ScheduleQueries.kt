@@ -33,7 +33,11 @@ import kotlinx.serialization.json.jsonArray
  * （tf_get_settings_seeded / tf_get_schedule_clamp / tf_get_history_window / tf_list_plans_one）。
  * 桥线序列化口径 = MCP JSON（commands.dart toJson 族，键全列含显式 null）。
  */
-class ScheduleQueries(private val repo: BridgeRepositoryPort) {
+class ScheduleQueries(
+    private val repo: BridgeRepositoryPort,
+    /** 日历投影 hook（#3 切片 3：纯内存 human+pinned 阻隔块，get_schedule 搭载；null=无投影）。 */
+    private val calendarProjection: (suspend (date: String) -> List<JsonObject>)? = null,
+) {
 
     private val json = Json { encodeDefaults = false }
 
@@ -323,8 +327,16 @@ class ScheduleQueries(private val repo: BridgeRepositoryPort) {
         for (i in 0 until n) {
             val date = today.plusDays(i.toLong())
             val iso = ScheduleDay.isoDate(date)
-            val blocks = (repo.blocksOnDate(iso) as? JsonArray)
+            val dbBlocks = (repo.blocksOnDate(iso) as? JsonArray)
                 ?.mapNotNull { it as? JsonObject } ?: emptyList()
+            // 日历投影并入（#3 §4/§1.6：_meta.calendar_projection 标记供 UI 灰底渲染识别；
+            // source=human 自动纳水位线 occupied 墙——AI 视同硬墙占用，先读后排不盲猜）
+            val blocks = dbBlocks + (calendarProjection?.invoke(iso)?.map { b ->
+                buildJsonObject {
+                    for ((k, v) in b) put(k, v)
+                    put("_meta", buildJsonObject { put("calendar_projection", true) })
+                }
+            } ?: emptyList())
             val exception = exceptions.filter { it.covers(iso) }.map { it.label ?: "假期与出行" }
             val suspended = exception.isNotEmpty()
             val resolvedOnDate: List<FixedSlot>

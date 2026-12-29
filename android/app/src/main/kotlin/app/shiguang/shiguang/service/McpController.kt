@@ -1,6 +1,7 @@
 package app.shiguang.shiguang.service
 
 import app.shiguang.core.action.BridgeRepositoryPort
+import app.shiguang.core.mcp.McpPromptFace
 import app.shiguang.core.mcp.McpServer
 import app.shiguang.core.mcp.McpToolFace
 import app.shiguang.core.model.SettingsKeys
@@ -50,6 +51,9 @@ class McpController(
 
     /** AI 建言推送回调（suggest_user_setting → 壳层 SnackBar；AppContainer 总线注入）。 */
     private val onSuggestion: ((args: JsonObject) -> Unit)? = null,
+
+    /** Prompt 面（m1 MCP prompts 实装；AppContainer 注入——null=prompts 面未装配，旧行为）。 */
+    private val promptFace: McpPromptFace? = null,
 
     /** 启动恢复异步域（AppContainer.applicationScope）。 */
     private val scope: CoroutineScope,
@@ -119,6 +123,7 @@ class McpController(
                     toolFace = toolFaceFactory(),
                     instructionsProvider = ::instructions,
                     onSuggestion = onSuggestion,
+                    promptFace = promptFace,
                 )
             }
             if (_token.value == null) {

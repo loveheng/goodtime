@@ -365,6 +365,31 @@ class BlockOpsHandler(private val repo: BridgeRepositoryPort) {
             }
         }
         checkWalls(date, startMin.toInt(), endMin.toInt(), excludeBlockId = null)
+        // 块绑定说明（v8）：note_ref 校验存在性+同计划；note_text 内联新建（挂 cmd.planId）
+        if (cmd.noteRef != null && cmd.noteText != null) {
+            throw ActionException("note_ref 与 note_text 二选一（引用绑定或内联新建）", ActionErrorCode.INVALID_REQUEST)
+        }
+        var noteId: String? = cmd.noteRef
+        if (cmd.noteRef != null) {
+            val note = repo.planNoteById(cmd.noteRef)
+                ?: throw ActionException(
+                    "note_ref=${cmd.noteRef} 不存在（先用 upsert_plan_note 建说明，或改传 note_text）",
+                    ActionErrorCode.INVALID_REQUEST,
+                )
+            val notePlan = note["plan_id"]?.jsonPrimitive?.contentOrNull
+            if (cmd.planId != null && notePlan != cmd.planId) {
+                throw ActionException("note_ref=${cmd.noteRef} 挂在其他计划下（说明不可跨计划引用）", ActionErrorCode.INVALID_REQUEST)
+            }
+        }
+        if (noteId == null && cmd.noteText != null) {
+            if (cmd.planId == null) {
+                throw ActionException("note_text 内联新建需要 plan_id（说明挂计划层）", ActionErrorCode.INVALID_REQUEST)
+            }
+            noteId = repo.addPlanNote(buildJsonObject {
+                put("plan_id", cmd.planId)
+                put("content", cmd.noteText)
+            })["id"]?.jsonPrimitive?.contentOrNull
+        }
         val b = repo.addBlock(ScheduleBlock(
             id = null,
             date = date,
@@ -382,6 +407,8 @@ class BlockOpsHandler(private val repo: BridgeRepositoryPort) {
             createdAt = null,
             updatedAt = null,
             version = 0,
+            noteId = noteId,
+            noteOverride = cmd.noteOverride,
         ).toMap())
         val bPinned = (b["pinned"] as? JsonPrimitive)?.booleanOrNull ?: true
         return CommandResult(

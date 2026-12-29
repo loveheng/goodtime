@@ -1,5 +1,9 @@
 package app.shiguang.shiguang.ui.schedule
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -75,6 +79,19 @@ fun SchedulePage(
 ) {
     val selectedIso by vm.selectedIso.collectAsState()
     var viewMode by rememberSaveable { mutableStateOf("day") } // §A 三段视图态（丢失点 #9）
+
+    // READ_CALENDAR 权限按需申请（#3 切片 4 拍板：进日程页申请，不阻塞首启引导；
+    // 未授予=投影静默降级无渲染，ScanPage CAMERA 先例同构）
+    val permContext = LocalContext.current
+    val calendarPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> vm.setCalendarPermission(granted) }
+    LaunchedEffect(Unit) {
+        val granted = permContext.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        vm.setCalendarPermission(granted)
+        if (!granted) calendarPermLauncher.launch(android.Manifest.permission.READ_CALENDAR)
+    }
     val anchor = ScheduleDay.tryParseIsoDate(selectedIso)
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

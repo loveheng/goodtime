@@ -216,6 +216,40 @@ class NativeSqlRepository(private val store: SqlStore) : BridgeRepositoryPort {
     override suspend fun patchBackground(id: String, values: JsonObject, expectedVersion: Long?): Boolean =
         patchRow("backgrounds", backgroundPatchColumns, id, values, expectedVersion)
 
+    // ── plan_notes（块绑定说明 v8）──────────────────────────────────────────────
+
+    override suspend fun planNoteById(id: String): JsonObject? {
+        val rows = store.query("plan_notes", where = "id = ?", args = listOf(id), limit = 1)
+        return rows.firstOrNull()?.let { rowToJson(it) }
+    }
+
+    override suspend fun addPlanNote(values: JsonObject): JsonObject = withContext(DbWriteQueue.dispatcher) {
+        val now = nowMs()
+        val row = buildJsonObject {
+            put("id", (values["id"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull ?: newId())
+            put("plan_id", values["plan_id"] ?: JsonNull)
+            put("content", (values["content"] as? JsonPrimitive)?.contentOrNull ?: "")
+            put("created_at", now)
+            put("updated_at", now)
+            put("version", 0)
+        }
+        store.insert("plan_notes", row)
+        bumpRevision()
+        row
+    }
+
+    override suspend fun patchPlanNote(id: String, values: JsonObject, expectedVersion: Long?): Boolean =
+        patchRow("plan_notes", setOf("content"), id, values, expectedVersion)
+
+    override suspend fun deletePlanNote(id: String) = withContext(DbWriteQueue.dispatcher) {
+        store.transaction { txn ->
+            // 同事务解绑全部引用块（软引用口径：块回落无说明态）
+            txn.rawUpdate("UPDATE schedule_blocks SET note_id = NULL WHERE note_id = ?", listOf(id))
+            txn.delete("plan_notes", where = "id = ?", args = listOf(id))
+        }
+        bumpRevision()
+    }
+
     // ── artifacts ───────────────────────────────────────────────────────────────
 
     override suspend fun artifactById(id: String): JsonObject? {

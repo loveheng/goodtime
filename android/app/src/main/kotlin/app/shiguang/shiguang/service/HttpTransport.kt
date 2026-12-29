@@ -7,10 +7,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.IOException
-import java.io.InputStreamReader
+import java.io.InputStream
 import java.io.OutputStreamWriter
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -99,9 +98,9 @@ class HttpTransport(
         // 慢速连接防线（audit-hardening A7）：读超时到点抛 SocketTimeoutException，
         // 由 handle 兜底 catch 关连接——头部/体读取不再可无限期占住 IO 线程。
         client.soTimeout = soTimeoutMs
-        val reader = BufferedReader(InputStreamReader(client.inputStream, Charsets.UTF_8))
+        val input = client.inputStream
         // 请求行：POST /mcp HTTP/1.1
-        val requestLine = reader.readLine() ?: return
+        val requestLine = readLineRaw(input) ?: return
         val parts = requestLine.split(" ")
         if (parts.size < 3) {
             respondJson(client, 400, rpcError(ERR_INVALID_REQUEST, "请求行格式错误"))
@@ -113,7 +112,7 @@ class HttpTransport(
         val headers = mutableMapOf<String, String>()
         var headerCount = 0
         while (true) {
-            val line = reader.readLine() ?: return
+            val line = readLineRaw(input) ?: return
             if (line.isEmpty()) break
             if (++headerCount > MAX_HEADER_COUNT || line.length > MAX_HEADER_LINE_CHARS) {
                 respondJson(client, 431, rpcError(ERR_INVALID_REQUEST, "请求头超限（条数 ≤$MAX_HEADER_COUNT，单行 ≤$MAX_HEADER_LINE_CHARS 字符）"))
@@ -151,7 +150,7 @@ class HttpTransport(
             respondJson(client, 413, rpcError(ERR_INVALID_REQUEST, "请求体超过上限（≤$MAX_BODY_BYTES 字节）"))
             return
         }
-        val body = readBody(reader, contentLength)
+        val body = readBody(input, contentLength)
         if (body == null) {
             respondJson(client, 400, rpcError(ERR_PARSE, "缺少 Content-Length 的请求体"))
             return
@@ -165,18 +164,32 @@ class HttpTransport(
         respond(client, 200, resp)
     }
 
-    /** 读 Content-Length 定长体（MCP 客户端标准帧；chunked 不支持——显式 400 拒）。 */
-    private fun readBody(reader: BufferedReader, contentLength: String?): String? {
+    /** 读请求头单行（逐字节；严禁预读 body 字节——Content-Length 定长体在后续按字节取）。 */
+    private fun readLineRaw(input: InputStream): String? {
+        val sb = StringBuilder()
+        while (true) {
+            val b = input.read()
+            if (b == -1) return if (sb.isEmpty()) null else sb.toString()
+            if (b == '\n'.code) return sb.toString().removeSuffix("\r")
+            sb.append(b.toChar())
+        }
+    }
+
+    /** 读 Content-Length 定长体（MCP 客户端标准帧；chunked 不支持——显式 400 拒）。
+     *  修复（2026-12-30 模拟器实测）：旧实现经 BufferedReader 按字符数读字节长度的体
+     *  ——多字节 UTF-8 体（中文）字符数 < 字节数，读到流尾仍欠字符 → 必挂到 SO_TIMEOUT
+     *  掐断，凡中文体的 MCP 写全灭。改按字节读满再 UTF-8 解码。 */
+    private fun readBody(input: InputStream, contentLength: String?): String? {
         val length = contentLength?.toIntOrNull() ?: return null
         if (length <= 0) return ""
-        val buf = CharArray(length)
+        val bytes = ByteArray(length)
         var read = 0
         while (read < length) {
-            val n = reader.read(buf, read, length - read)
+            val n = input.read(bytes, read, length - read)
             if (n == -1) break
             read += n
         }
-        return String(buf, 0, read)
+        return String(bytes, 0, read, Charsets.UTF_8)
     }
 
     /** 仅放行本机来源（localhost / 127.0.0.1 / [::1]，任意端口）。

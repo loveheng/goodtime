@@ -17,12 +17,16 @@ import app.shiguang.core.model.collab.relay.RelaySession
 import app.shiguang.core.model.collab.relay.buildBundleComposeKit
 import app.shiguang.core.model.collab.relay.buildFriendsSession
 import app.shiguang.core.model.collab.relay.relayHttpClient
+import app.shiguang.core.mcp.McpPromptFace
+import app.shiguang.core.mcp.NativePromptFace
 import app.shiguang.core.mcp.NativeToolFace
 import app.shiguang.shiguang.data.AndroidIdentityStore
 import app.shiguang.shiguang.data.AndroidSecretStore
 import app.shiguang.shiguang.data.AndroidSqlStore
 import app.shiguang.shiguang.platform.AndroidTimeProvider
+import app.shiguang.shiguang.platform.CalendarProjectionProvider
 import app.shiguang.shiguang.platform.OkWeatherProvider
+import app.shiguang.shiguang.platform.readCalendarEvents
 import app.shiguang.shiguang.platform.ShiguangLog
 import app.shiguang.shiguang.service.McpController
 import app.shiguang.shiguang.service.ShiguangForegroundService
@@ -76,9 +80,25 @@ class AppContainer(context: Context) {
     /** 天气投影（单例保 TTL 缓存跨调用存续）。 */
     private val weatherProvider = OkWeatherProvider()
 
+    /** 日历投影（#3 §4/§11：纯内存 human+pinned 硬墙墙，重启/日变更高即重读；失败静默降级）。 */
+    private val calendarProjectionProvider = CalendarProjectionProvider(
+        eventReader = { date -> readCalendarEvents(context.applicationContext, date) },
+    )
+
+    /** 日历投影 hook 暴露（#3 切片 4：TodayViewModel factory 注入；UI 日视图今日 blocks 并入）。 */
+    val calendarProjection: (suspend (date: String) -> List<kotlinx.serialization.json.JsonObject>)? = { date -> calendarProjectionProvider(date) }
+
     /** 原生工具面（weather=OkWeatherProvider——§11 天气投影：只进提案推理与态势句，
-     *  机械层无感；失败静默降级；lambda 适配 hook 契约）。 */
-    val toolFace: NativeToolFace = NativeToolFace(repo, weather = { city -> weatherProvider(city) })
+     *  机械层无感；失败静默降级；lambda 适配 hook 契约。calendarProjection=#3 切片 2：
+     *  纯内存投影注入 propose 校验硬墙）。 */
+    val toolFace: NativeToolFace = NativeToolFace(
+        repo,
+        weather = { city -> weatherProvider(city) },
+        calendarProjection = { date -> calendarProjectionProvider(date) },
+    )
+
+    /** Prompt 面（m1 MCP prompts 实装：playbook 六 SOP，:core:mcp 类路径资源装载，无状态单例）。 */
+    val promptFace: McpPromptFace = NativePromptFace()
 
     /** 密钥安全区（MSK/身份私钥承载；collab KeyStore/IdentityStore 消费方=D27 装配）。 */
     val secretStore: SecretStore = AndroidSecretStore(context.applicationContext)
@@ -215,6 +235,7 @@ class AppContainer(context: Context) {
     val mcpController: McpController = McpController(
         kv = repo,
         toolFaceFactory = { toolFace },
+        promptFace = promptFace,
         remoteConfig = remoteConfig,
         startKeepalive = {
             context.applicationContext.startForegroundService(

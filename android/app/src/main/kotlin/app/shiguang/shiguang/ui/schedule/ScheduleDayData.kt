@@ -93,6 +93,8 @@ suspend fun loadScheduleDay(
     repo: BridgeRepositoryPort,
     selected: LocalDate,
     now: LocalDateTime,
+    /** 日历投影 hook（#3 切片 4：纯内存 human+pinned 阻隔块并入今日 blocks；null=无投影）。 */
+    calendarProjection: (suspend (date: String) -> List<JsonObject>)? = null,
 ): ScheduleDayData {
     val queries = ScheduleQueries(repo)
     val settings = queries.getSettings()
@@ -105,7 +107,12 @@ suspend fun loadScheduleDay(
     val twoDays = (repo.blocksInRange(
         ScheduleDay.isoDate(today.minusDays(1)), iso,
     ) as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
-    val blocks = twoDays.filter { it.strOf("date") == iso }.map { ScheduleBlock.fromMap(it) }
+    // 日历投影并入（#3 §4：仅今日装载——回看历史日无投影；失败静默降级空；fromMap 解析 _meta 标记）
+    val dbBlocks = twoDays.filter { it.strOf("date") == iso }.map { ScheduleBlock.fromMap(it) }
+    val projBlocks: List<ScheduleBlock> = if (iso == ScheduleDay.isoDate(today)) {
+        calendarProjection?.invoke(iso)?.map { ScheduleBlock.fromMap(it) } ?: emptyList()
+    } else emptyList()
+    val blocks = dbBlocks + projBlocks
     val leftovers = twoDays
         .filter { it.strOf("date") != iso && it.strOf("status") == BlockStatus.MISSED }
         .map { ScheduleBlock.fromMap(it) }

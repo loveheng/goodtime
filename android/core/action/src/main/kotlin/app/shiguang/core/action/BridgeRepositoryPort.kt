@@ -121,6 +121,14 @@ interface BridgeRepositoryPort {
      */
     suspend fun patchArtifact(id: String, values: JsonObject, expectedVersion: Long?): Boolean
 
+    // ── plan_notes（块绑定说明 v8，2026-10-10 拍板）──────────────────────────
+    suspend fun planNoteById(id: String): JsonObject?
+    suspend fun addPlanNote(values: JsonObject): JsonObject
+    suspend fun patchPlanNote(id: String, values: JsonObject, expectedVersion: Long?): Boolean
+
+    /** 删说明+同事务解绑全部引用块（note_id 置 null——块回落无说明态，软引用口径）。 */
+    suspend fun deletePlanNote(id: String)
+
     // ── 通用 ────────────────────────────────────────────────────────────────────
     fun newId(): String
 
@@ -304,6 +312,26 @@ class DartBridgeRepository(
     override suspend fun artifactsUnattributed(): JsonElement =
         call("artifactsUnattributed", buildJsonObject { })
             ?: kotlinx.serialization.json.Json.parseToJsonElement("[]")
+
+    // ── plan_notes（块绑定说明 v8；跨 channel 无事务协议，桥期不支持——双轨桥段见 §10）──
+
+    override suspend fun planNoteById(id: String): JsonObject? =
+        callObj("planNoteById", buildJsonObject { put("id", id) })
+
+    override suspend fun addPlanNote(values: JsonObject): JsonObject =
+        callObj("addPlanNote", buildJsonObject { put("values", values) })
+            ?: throw ActionException("addPlanNote 返回空", ActionErrorCode.INVALID_REQUEST)
+
+    override suspend fun patchPlanNote(id: String, values: JsonObject, expectedVersion: Long?): Boolean =
+        callObj("patchPlanNote", buildJsonObject {
+            put("id", id)
+            put("values", values)
+            expectedVersion?.let { put("expected_version", it) }
+        })?.get("ok")?.let { (it as? JsonPrimitive)?.content == "true" } ?: false
+
+    override suspend fun deletePlanNote(id: String) {
+        call("deletePlanNote", buildJsonObject { put("id", id) })
+    }
 
     override suspend fun exportAll(): JsonObject =
         callObj("exportAll", buildJsonObject { })

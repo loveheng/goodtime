@@ -48,6 +48,19 @@ interface McpToolFace {
 }
 
 /**
+ * Prompt 面端口（§7 行为层第二层：MCP prompts 实装 prompts/list+get——设计稿「list+call」
+ * 系简写，MCP 规范方法名为 prompts/get）。与 [McpToolFace] 同构：内核零业务耦合，
+ * 元数据与内容注入。v1 无 arguments（playbook SOP 全文直供），形状留演化位。
+ */
+interface McpPromptFace {
+    /** prompts/list 元数据：[{name, description}]（MCP 2025-06-18 规范形状）。 */
+    fun prompts(): List<JsonObject>
+
+    /** prompts/get：返回 {description, messages}；未知 name 抛 [McpRpcError]（-32602）。 */
+    suspend fun get(name: String, args: JsonObject): JsonElement
+}
+
+/**
  * 传输无关 MCP 内核：输入 JSON-RPC 请求体字符串，输出响应体字符串。
  *
  * 行为契约（golden mcp-rejection rules.handle_rules，逐条对拍向量）：
@@ -64,6 +77,7 @@ interface McpToolFace {
 class McpServer(
     private val toolFace: McpToolFace,
     private val instructionsProvider: (suspend () -> String?)? = null,
+    private val promptFace: McpPromptFace? = null,
 
     /**
      * AI 建言推送回调（app_shell_sheets.md §A 转正清单）：suggest_user_setting
@@ -142,6 +156,7 @@ class McpServer(
                 put("protocolVersion", McpProtocol.negotiate(p?.get("protocolVersion")))
                 put("capabilities", buildJsonObject {
                     put("tools", buildJsonObject { put("listChanged", false) })
+                    if (promptFace != null) put("prompts", buildJsonObject { put("listChanged", false) })
                 })
                 put("serverInfo", buildJsonObject {
                     put("name", "shiguang")
@@ -170,7 +185,19 @@ class McpServer(
             }
         }
         "resources/list" -> buildJsonObject { put("resources", EMPTY_ARRAY) }
-        "prompts/list" -> buildJsonObject { put("prompts", EMPTY_ARRAY) }
+        "prompts/list" -> buildJsonObject {
+            put("prompts", if (promptFace != null) JsonArray(promptFace.prompts()) else EMPTY_ARRAY)
+        }
+        "prompts/get" -> {
+            val face = promptFace ?: throw McpRpcError("未知方法: prompts/get", Err.METHOD_NOT_FOUND)
+            val p = params as? JsonObject
+            val name = p?.get("name") as? JsonPrimitive
+            if (name?.contentOrNull == null) {
+                throw McpRpcError("缺少 prompt name", Err.INVALID_PARAMS)
+            }
+            val args = (p?.get("arguments") as? JsonObject) ?: buildJsonObject { }
+            face.get(name.contentOrNull!!, args)
+        }
         else -> throw McpRpcError("未知方法: $method", Err.METHOD_NOT_FOUND)
     }
 

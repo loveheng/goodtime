@@ -39,6 +39,7 @@ internal fun resolveBlockColors(
         BlockForm.DEEP -> BlockColors(Color(palette.deepFocusBg), null, Color(palette.deepFocusText))
         BlockForm.ROAM -> BlockColors(Color(palette.roamBg), Color(palette.roamStroke), Color(palette.textPrimary))
         BlockForm.HUMAN -> BlockColors(Color(palette.humanBlockBg), null, Color(palette.textPrimary))
+        BlockForm.CALENDAR_PROJECTION -> BlockColors(Color(palette.projectionBg), null, Color(palette.textPrimary)) // #3 §10：系统日历投影块灰底（projectionBg 令牌 ui-design §37）+ 📅 外链图标
         BlockForm.DEFAULT -> BlockColors(scheme.primaryContainer, null, scheme.onPrimaryContainer)
     }
     // D12 F2/F3：skipped/missed 原形态色降饱和 40%（done 原色不灰化不庆祝）

@@ -221,6 +221,11 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
                 val blockId = e.actionUndoBlockId ?: return@collect
                 vm.blockRestore(blockId, e.actionUndoBlockToStatus ?: app.shiguang.core.model.ScheduleBlock.STATUS_CONFIRMED)
             }
+            // 挤压重算整体撤销（#2 §7「可一键撤销」）：预像缺失=畸形，跳过不崩溃
+            if (result == SnackbarResult.ActionPerformed && e.actionUndoReflow != null) {
+                val undo = e.actionUndoReflow ?: return@collect
+                vm.blockUndoReflow(undo)
+            }
             // 融化补记（§5.4 Day-2 附问）：补记动作=按原块时段 retro_log 逆向记账
             if (result == SnackbarResult.ActionPerformed && e.actionRetroPlanId != null) {
                 val retroDate = e.actionRetroDate ?: return@collect

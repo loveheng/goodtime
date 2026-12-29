@@ -125,6 +125,10 @@ sealed interface ScheduleCommand {
         val planId: String? = null,
         val label: String? = null,
         val pinned: Boolean? = null,
+        /** 块绑定说明（v8，仅 add 生效）：note_ref 引用 / note_text 内联新建二选一；note_override 单次覆盖。 */
+        val noteRef: String? = null,
+        val noteText: String? = null,
+        val noteOverride: String? = null,
         override val expectedVersion: Long? = null,
     ) : ScheduleCommand {
         override val op get() = "adjust_blocks"
@@ -229,6 +233,28 @@ sealed interface ScheduleCommand {
         override val targetId get() = id
     }
 
+    /**
+     * 挤压重算整体还原（audit-hardening #2 撤销通道，human-only 不进 MCP 工具面——
+     * 同 RestoreBlock 口径）。blocks=重算时记录的预像（§7 水流模型「可一键撤销」）：
+     * 逐块 CAS 还原 status/end_min/execution_quality，版本漂移即整单拒（原子纪律同 panic_clear）。
+     */
+    data class RestoreReflow(
+        val blocks: List<ReflowRestoreSpec>,
+    ) : ScheduleCommand {
+        override val op get() = "restore_reflow"
+        override val targetId get() = null
+        override val expectedVersion get() = null // 整单还原，CAS 逐块内嵌（spec.casVersion）
+    }
+
+    /** 预像单块：cas_version=重算后版本（CAS 基准），余=重算前字段值。 */
+    data class ReflowRestoreSpec(
+        val id: String,
+        val status: String,
+        val endMin: Long,
+        val executionQuality: String,
+        val casVersion: Long,
+    )
+
     data class PostponeBlock(
         val id: String,
         val date: String,
@@ -283,6 +309,27 @@ sealed interface ScheduleCommand {
         override val expectedVersion get() = null
     }
 
+    /** 块绑定说明实体（2026-10-10 拍板 v8，SSOT schedule-app §11「块绑定说明」行）：说明挂计划层，
+     *  块按引用绑定多块共享；id=null=新建。AI 可建可改，删除仅 human（AI 只可提议）。 */
+    data class UpsertPlanNote(
+        val id: String? = null,
+        val planId: String?,
+        val content: String,
+        override val expectedVersion: Long? = null,
+    ) : ScheduleCommand {
+        override val op get() = "upsert_plan_note"
+        override val targetId get() = id
+    }
+
+    /** 删说明=同事务解绑全部引用块（块回落无说明态），human-only 不进工具面。 */
+    data class DeletePlanNote(
+        val id: String,
+        override val expectedVersion: Long? = null,
+    ) : ScheduleCommand {
+        override val op get() = "delete_plan_note"
+        override val targetId get() = id
+    }
+
     data class UpsertFacts(
         val id: String? = null,
         val category: String? = null,
@@ -324,6 +371,10 @@ data class ProposedItemRef(
     val endMin: Long,
     val isDaySpark: Boolean,
     val isCelebration: Boolean,
+    /** 块绑定说明（v8）：noteRef=既有说明引用 / noteText=内联新建（二选一）；noteOverride=单次覆盖。 */
+    val noteRef: String? = null,
+    val noteText: String? = null,
+    val noteOverride: String? = null,
 )
 
 data class FixedSlotRef(
@@ -357,9 +408,10 @@ object ScheduleCommandCodec {
         "delete_plan", "propose_schedule", "place_block", "adjust_blocks",
         "retro_log", "swap_block", "degrade_block", "melt_block", "reflow_day",
         "confirm_block", "reject_block", "adjust_block_time", "shift_block",
-        "tick_block", "restore_block", "postpone_block", "panic_clear",
+        "tick_block", "restore_block", "restore_reflow", "postpone_block", "panic_clear",
         "update_settings", "update_fixed_slots", "upsert_background",
         "merge_backgrounds", "upsert_facts", "delete_artifact",
+        "upsert_plan_note", "delete_plan_note",
     )
 
     private val json = Json { encodeDefaults = false }
@@ -438,6 +490,9 @@ object ScheduleCommandCodec {
                             ),
                         isDaySpark = o["is_day_spark"]?.jsonPrimitive?.contentOrNull == "true",
                         isCelebration = o["is_celebration"]?.jsonPrimitive?.contentOrNull == "true",
+                        noteRef = strOf(o["note_ref"]),
+                        noteText = strOf(o["note_text"]),
+                        noteOverride = strOf(o["note_override"]),
                     )
                 },
             )
@@ -459,6 +514,9 @@ object ScheduleCommandCodec {
                 endMin = longOf(json["end_min"]),
                 planId = strOf(json["plan_id"]),
                 label = strOf(json["label"]),
+                noteRef = strOf(json["note_ref"]),
+                noteText = strOf(json["note_text"]),
+                noteOverride = strOf(json["note_override"]),
                 pinned = boolOrNull(json["pinned"]),
                 expectedVersion = ev,
             )
@@ -511,6 +569,17 @@ object ScheduleCommandCodec {
                 toStatus = reqStr(json, "to_status", op),
                 expectedVersion = ev,
             )
+            "restore_reflow" -> ScheduleCommand.RestoreReflow(
+                blocks = objList(json["blocks"], "blocks", op)?.map { o ->
+                    ScheduleCommand.ReflowRestoreSpec(
+                        id = reqStr(o, "id", op),
+                        status = reqStr(o, "status", op),
+                        endMin = longOf(o["end_min"]) ?: missingLong(op, "end_min"),
+                        executionQuality = reqStr(o, "execution_quality", op),
+                        casVersion = longOf(o["cas_version"]) ?: missingLong(op, "cas_version"),
+                    )
+                } ?: throw ActionException("$op 需要非空 blocks 数组", ActionErrorCode.INVALID_REQUEST),
+            )
             "postpone_block" -> ScheduleCommand.PostponeBlock(
                 id = strOf(json["id"]) ?: reqStr(json, "id", op),
                 date = reqStr(json, "date", op),
@@ -555,6 +624,16 @@ object ScheduleCommandCodec {
                 rawSourceText = strOf(json["raw_source_text"]),
                 tags = strList(json["tags"], "tags", op),
                 applicableDates = strList(json["applicable_dates"], "applicable_dates", op),
+                expectedVersion = ev,
+            )
+            "upsert_plan_note" -> ScheduleCommand.UpsertPlanNote(
+                id = strOf(json["id"]),
+                planId = strOf(json["plan_id"]),
+                content = reqStr(json, "content", op),
+                expectedVersion = ev,
+            )
+            "delete_plan_note" -> ScheduleCommand.DeletePlanNote(
+                id = reqStr(json, "id", op),
                 expectedVersion = ev,
             )
             "merge_backgrounds" -> ScheduleCommand.MergeBackgrounds(

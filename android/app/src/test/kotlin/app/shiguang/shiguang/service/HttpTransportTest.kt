@@ -183,6 +183,25 @@ class HttpTransportTest {
     }
 
     @Test
+    fun multiByteUtf8BodyRoundTrips() {
+        // 回归钉子（2026-12-30 模拟器实测）：readBody 旧实现按字符数读 Content-Length
+        // （字节数）——多字节 UTF-8 体（中文）读到流尾仍欠字符 → 挂到 SO_TIMEOUT 掐断，
+        // 凡中文体的 MCP 写全灭。钉子=多字节体请求必须 200 往返。
+        val (transport, port) = newServer(token = null)
+        try {
+            val (status, _, body) = http(
+                port, "POST", "/mcp",
+                body = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_plan","arguments":{"title":"复考 P2","spec":"先打开教材第 45 页做例题 🎯"}}}""",
+            )
+            assertEquals(200, status)
+            val result = Json.parseToJsonElement(body).jsonObject["result"]?.jsonObject
+            assertEquals("ok:add_plan", ((result?.get("content")) as? JsonPrimitive)?.content)
+        } finally {
+            transport.stop()
+        }
+    }
+
+    @Test
     fun startStopRebindsEphemeral() {
         val (transport, port) = newServer(token = null)
         try {

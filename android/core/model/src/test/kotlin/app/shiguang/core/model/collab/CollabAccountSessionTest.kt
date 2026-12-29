@@ -6,6 +6,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import app.shiguang.core.model.collab.RecoveryVaultException
 import app.shiguang.core.model.collab.relay.RelayAuthException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -34,6 +35,7 @@ private class MockAuthRelay {
     private var currentRefresh: String? = null
     private var counter = 0
     var registeredUserIds = mutableMapOf<String, String>() // username → user_id
+    val registeredVaults = mutableMapOf<String, String>() // user_id → vault envelope(b64)
 
     init {
         server.dispatcher = object : Dispatcher() {
@@ -76,9 +78,14 @@ private class MockAuthRelay {
                     }
                     path.startsWith("/v1/users/me") && request.method == "GET" -> {
                         val uid = uidOf(tokenUid(request.getHeader("Authorization")))
-                        MockResponse().setResponseCode(200).setBody(
-                            """{"user_id":"$uid","username":"alice","created_at":1700000000}""",
-                        )
+                        val vault = registeredVaults[uid]
+                        val respBody = buildJsonObject {
+                            put("user_id", uid)
+                            put("username", "alice")
+                            put("created_at", 1700000000L)
+                            if (vault != null) put("recovery_vault", vault)
+                        }
+                        MockResponse().setResponseCode(200).setBody(respBody.toString())
                     }
                     path.startsWith("/v1/auth/change-password") -> {
                         epoch++
@@ -87,9 +94,10 @@ private class MockAuthRelay {
                     }
                     path.startsWith("/v1/auth/logout") -> MockResponse().setResponseCode(200).setBody("{}")
                     path.startsWith("/v1/users") -> {
-                        // 注册：服务端发号（幂等 username→uid）
+                        // 注册：服务端发号（幂等 username→uid）+ 盲存金库信封
                         val uname = j["username"]!!.jsonPrimitive.content
                         val uid = registeredUserIds.getOrPut(uname) { "u-${++counter}" }
+                        j["recovery_vault"]?.jsonPrimitive?.content?.let { registeredVaults[uid] = it }
                         MockResponse().setResponseCode(201).setBody(
                             """{"user_id":"$uid","username":"$uname","opk_count":20}""",
                         )
@@ -224,6 +232,57 @@ class CollabAccountSessionTest {
         assertEquals(false, session.isLoggedIn)
         session.login("alice", "pw-12345678")
         assertEquals(AccountStatus.LOGGED_IN, session.status.value)
+        relay.server.close()
+        Unit
+    }
+
+    @Test
+    fun loginRestoresIdentityFromVaultOnFreshDevice() = runBlocking {
+        val relay = MockAuthRelay()
+        val secretsA = MemorySecretStore()
+        val sessionA = newSession(relay, secretsA)
+        sessionA.register("alice", "pw-12345678")
+
+        // 换机模拟：全新会话（全新 KeyStore/IdentityStore/安全区）用同密码登录
+        val sessionB = newSession(relay, MemorySecretStore())
+        sessionB.login("alice", "pw-12345678")
+
+        assertEquals(AccountStatus.LOGGED_IN, sessionB.status.value)
+        val rec = sessionB.identityStore.load()
+        assertTrue(rec != null && rec.userId == sessionA.userId)
+        // MSK 已还原进本机 KeyStore（解封体与注册端一致可解）
+        assertTrue(sessionB.keyStore.mskBytes != null)
+        relay.server.close()
+        Unit
+    }
+
+    @Test
+    fun loginWithoutVaultStaysPureLogin() = runBlocking {
+        val relay = MockAuthRelay()
+        val session = newSession(relay, MemorySecretStore())
+        // 直接登录未注册账号：服务端无金库 → 纯登录态，身份不入账
+        session.login("bob", "pw-12345678")
+        assertEquals(AccountStatus.LOGGED_IN, session.status.value)
+        assertNull(session.identityStore.load())
+        relay.server.close()
+        Unit
+    }
+
+    @Test
+    fun loginWithCorruptVaultThrowsAndStaysLoggedIn() = runBlocking {
+        val relay = MockAuthRelay()
+        val secretsA = MemorySecretStore()
+        val sessionA = newSession(relay, secretsA)
+        sessionA.register("carol", "pw-12345678")
+        // 金库信封损坏（篡改服务端盲存体）
+        relay.registeredVaults[sessionA.userId!!] = "bm90LXZhdWx0"
+        val sessionB = newSession(relay, MemorySecretStore())
+
+        assertFailsWith<RecoveryVaultException> {
+            sessionB.login("carol", "pw-12345678")
+        }
+        // 登录成功是事实（失败仅影响协同面）——不回滚会话态
+        assertEquals(AccountStatus.LOGGED_IN, sessionB.status.value)
         relay.server.close()
         Unit
     }

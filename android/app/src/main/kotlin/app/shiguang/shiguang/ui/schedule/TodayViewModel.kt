@@ -39,6 +39,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -71,6 +72,8 @@ data class UiEvent(
     val actionRetroEndMin: Long? = null,
     val actionRetroPlanId: String? = null,
     val actionRetroLabel: String? = null,
+    /** 挤压重算撤销预像（audit-hardening #2 §7「可一键撤销」）：非空=摘要附「撤销」钮。 */
+    val actionUndoReflow: List<app.shiguang.core.action.ScheduleCommand.ReflowRestoreSpec>? = null,
 )
 
 /** 快记草稿（Dart QuickNoteDraft 三字段镜像；quick_note_draft 命令整体覆写）。 */
@@ -89,7 +92,15 @@ class TodayViewModel(
     /** 仓储读端口（私有读面——B6 收回：UI 一律经 VM 读函数，Konsist K3）。 */
     private val repo: BridgeRepositoryPort,
     private val time: TimeProvider,
+    /** 日历投影 hook（#3 切片 4：AppContainer 注入 CalendarProjectionProvider；null=无投影）。 */
+    private val calendarProjection: (suspend (date: String) -> List<JsonObject>)? = null,
 ) : ViewModel() {
+
+    /** READ_CALENDAR 权限态（#3 切片 4：null=未决/false=未授/true=已授；未授静默降级无投影）。 */
+    private val _calendarPermission = MutableStateFlow<Boolean?>(null)
+    val calendarPermission: StateFlow<Boolean?> = _calendarPermission
+
+    fun setCalendarPermission(granted: Boolean) { _calendarPermission.value = granted }
 
     private val handler = CommandHandler(repo)
 
@@ -126,7 +137,8 @@ class TodayViewModel(
             combine(repo.revision, _selectedIso) { _, iso -> iso }.collectLatest { iso ->
                 _uiState.value = DayUiState(data = null, loading = true)
                 val day = ScheduleDay.tryParseIsoDate(iso) ?: return@collectLatest
-                val loaded = withContext(Dispatchers.IO) { loadScheduleDay(repo, day, time.now()) }
+                val projHook = if (_calendarPermission.value == true) calendarProjection else null
+                val loaded = withContext(Dispatchers.IO) { loadScheduleDay(repo, day, time.now(), projHook) }
                 _uiState.value = DayUiState(data = loaded, loading = false)
                 // 临场通关条（Dart FutureBuilder dailyActionPasses 镜像：仅今日派生）
                 _actionPasses.value = if (loaded.isToday) withContext(Dispatchers.IO) { loadActionPasses() } else emptyList()
@@ -289,22 +301,32 @@ class TodayViewModel(
 
     // ── 块弹层命令面（block_sheet.md 转正清单；成功=true→页 pop + 事件 note 2s 浮动）──
 
-    private suspend fun blockSheetRun(b: ScheduleBlock, cmd: suspend () -> app.shiguang.core.action.CommandResult): Boolean = try {
+    private suspend fun blockSheetRun(
+        b: ScheduleBlock,
+        cmd: suspend () -> app.shiguang.core.action.CommandResult,
+        undo: List<app.shiguang.core.action.ScheduleCommand.ReflowRestoreSpec>? = null,
+    ): Boolean = try {
         val r = withContext(DbWriteQueue.dispatcher) { cmd() }
-        _events.tryEmit(UiEvent(message = r.note ?: "完成", durationMs = 2000, floating = true))
+        _events.tryEmit(
+            UiEvent(
+                message = r.note ?: "完成", durationMs = if (undo != null) 8000 else 2000,
+                floating = true, actionLabel = if (undo != null) "撤销" else null,
+                actionUndoReflow = undo,
+            ),
+        )
         true
     } catch (e: ActionException) {
         _events.tryEmit(UiEvent(message = e.message, durationMs = 3000))
         false
     }
 
-    suspend fun blockConfirm(b: ScheduleBlock): Boolean = blockSheetRun(b) {
+    suspend fun blockConfirm(b: ScheduleBlock): Boolean = blockSheetRun(b, cmd = {
         handler.execute(ScheduleCommand.ConfirmBlock(id = b.requireId(), expectedVersion = b.version), actor = CommandActor.HUMAN)
-    }
+    })
 
-    suspend fun blockReject(b: ScheduleBlock, reason: String?): Boolean = blockSheetRun(b) {
+    suspend fun blockReject(b: ScheduleBlock, reason: String?): Boolean = blockSheetRun(b, cmd = {
         handler.execute(ScheduleCommand.RejectBlock(id = b.requireId(), reason = reason), actor = CommandActor.HUMAN)
-    }
+    })
 
     /** 打卡（误触撤销链：restore_block toStatus=打卡前快照；5s 附「撤销」）。 */
     suspend fun blockTick(b: ScheduleBlock): Boolean {
@@ -332,13 +354,56 @@ class TodayViewModel(
         _events.tryEmit(UiEvent(message = r.note ?: "已恢复", durationMs = 2000))
     }
 
-    suspend fun blockShift(b: ScheduleBlock): Boolean = blockSheetRun(b) {
-        handler.execute(ScheduleCommand.ShiftBlock(id = b.requireId(), minutes = 30, expectedVersion = b.version), actor = CommandActor.HUMAN)
+    /** 顺延微调（+30min）：挤压命中时摘要附「撤销」（§7 水流模型，#2 拍板单钮整体回滚）。 */
+    suspend fun blockShift(b: ScheduleBlock): Boolean = try {
+        val r = withContext(DbWriteQueue.dispatcher) {
+            handler.execute(ScheduleCommand.ShiftBlock(id = b.requireId(), minutes = 30, expectedVersion = b.version), actor = CommandActor.HUMAN)
+        }
+        emitSqueezeOrPlain(r)
+        true
+    } catch (e: ActionException) {
+        _events.tryEmit(UiEvent(message = e.message, durationMs = 3000))
+        false
     }
 
-    suspend fun blockAdjust(b: ScheduleBlock, startMin: Int, endMin: Int): Boolean = blockSheetRun(b) {
-        handler.execute(ScheduleCommand.AdjustBlockTime(id = b.requireId(), startMin = startMin.toLong(), endMin = endMin.toLong(), expectedVersion = b.version), actor = CommandActor.HUMAN)
+    /** 挤压摘要事件装配（place/shift 共用）：data.squeeze_reflow.undo 非空→8s 附「撤销」钮。 */
+    private fun emitSqueezeOrPlain(r: app.shiguang.core.action.CommandResult) {
+        val undo = parseReflowUndo(r)
+        _events.tryEmit(
+            UiEvent(
+                message = r.note ?: "完成",
+                durationMs = if (undo != null) 8000 else 2000,
+                floating = true,
+                actionLabel = if (undo != null) "撤销" else null,
+                actionUndoReflow = undo,
+            ),
+        )
     }
+
+    /** result.data.squeeze_reflow.undo → ReflowRestoreSpec 列表（空/缺= null，不打扰）。 */
+    private fun parseReflowUndo(r: app.shiguang.core.action.CommandResult): List<ScheduleCommand.ReflowRestoreSpec>? {
+        val arr = (r.data?.get("squeeze_reflow") as? JsonObject)?.get("undo") as? JsonArray ?: return null
+        return arr.map { o ->
+            val spec = o as JsonObject
+            ScheduleCommand.ReflowRestoreSpec(
+                id = spec["id"]!!.jsonPrimitive.content,
+                status = spec["status"]!!.jsonPrimitive.content,
+                endMin = spec["end_min"]!!.jsonPrimitive.content.toLong(),
+                executionQuality = spec["execution_quality"]!!.jsonPrimitive.content,
+                casVersion = spec["cas_version"]!!.jsonPrimitive.content.toLong(),
+            )
+        }.takeIf { it.isNotEmpty() }
+    }
+
+    /** 挤压重算撤销（壳层「撤销」钮回传）：restore_reflow 整体还原，成功 note 2s / 失败 3s。 */
+    fun blockUndoReflow(blocks: List<ScheduleCommand.ReflowRestoreSpec>) = launchCommand {
+        val r = handler.execute(ScheduleCommand.RestoreReflow(blocks = blocks), actor = CommandActor.HUMAN)
+        _events.tryEmit(UiEvent(message = r.note ?: "已撤销重算", durationMs = 2000))
+    }
+
+    suspend fun blockAdjust(b: ScheduleBlock, startMin: Int, endMin: Int): Boolean = blockSheetRun(b, cmd = {
+        handler.execute(ScheduleCommand.AdjustBlockTime(id = b.requireId(), startMin = startMin.toLong(), endMin = endMin.toLong(), expectedVersion = b.version), actor = CommandActor.HUMAN)
+    })
 
     // ── 块弹层/新建 sheet 装载面（VM 承载 repo 读——Konsist K3） ─────────────────
 
@@ -348,6 +413,12 @@ class TodayViewModel(
 
     suspend fun factForBlock(b: ScheduleBlock): Artifact? = withContext(Dispatchers.IO) {
         repo.artifactForBlock(b.id ?: return@withContext null)?.let { Artifact.fromMap(it) }
+    }
+
+    /** 块绑定说明取数（v8）：note_override 单次覆盖优先，回落共享 plan_notes 正文。 */
+    suspend fun noteForBlock(b: ScheduleBlock): String? = withContext(Dispatchers.IO) {
+        b.noteOverride?.takeIf { it.isNotBlank() }
+            ?: b.noteId?.let { repo.planNoteById(it)?.get("content")?.jsonPrimitive?.contentOrNull }
     }
 
     /** 硬红线 human 通道角标（§9.3：绝不阻断仅提醒）——reason 按「：」切尾段。 */
@@ -380,7 +451,7 @@ class TodayViewModel(
      * DEGRADE: [new_block_submit] 失败静默留窗——镜像 Dart _submit 无 catch 现状（无反馈）。
      */
     suspend fun newBlockSubmit(dateIso: String, startMin: Int, endMin: Int, planId: String?, label: String?, past: Boolean): Boolean = try {
-        withContext(DbWriteQueue.dispatcher) {
+        val r = withContext(DbWriteQueue.dispatcher) {
             if (past) {
                 handler.execute(
                     ScheduleCommand.RetroLog(date = dateIso, startMin = startMin.toLong(), endMin = endMin.toLong(), planId = planId, label = label),
@@ -393,6 +464,8 @@ class TodayViewModel(
                 )
             }
         }
+        // 挤压命中→摘要+「撤销」（#2 §7）；未命中保持静默 pop（revision 刷新自现）
+        if ((r.data?.get("squeeze_reflow")) != null) emitSqueezeOrPlain(r)
         true
     } catch (e: ActionException) {
         false
@@ -610,7 +683,7 @@ class TodayViewModel(
         val factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as ShiguangApplication
-                TodayViewModel(app.container.repo, app.container.time)
+                TodayViewModel(app.container.repo, app.container.time, app.container.calendarProjection)
             }
         }
     }

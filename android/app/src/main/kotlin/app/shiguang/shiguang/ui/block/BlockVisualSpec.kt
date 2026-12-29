@@ -21,8 +21,8 @@ object BlockStatus {
     const val MELTED = "melted"
 }
 
-/** 四形态（ui-design §5.1）。 */
-enum class BlockForm { CELEBRATION, SPARK, DEEP, ROAM, HUMAN, DEFAULT }
+/** 四形态（ui-design §5.1）+ 日历投影态（#3 切片 4：灰底+外部来源图标，precedence 最高——投影块无论时长/来源一律灰底）。 */
+enum class BlockForm { CELEBRATION, SPARK, DEEP, ROAM, HUMAN, CALENDAR_PROJECTION, DEFAULT }
 
 /** 手势松手卡点判定（§5.4）。 */
 enum class SwipeAction { MELT, SWAP, NONE }
@@ -34,6 +34,8 @@ data class BlockBadgeLayout(
     val pinOffsetDp: Float,
     val planBadge: Boolean,
     val voucherTopDp: Float,
+    /** 日历投影外部来源图标（#3 §10：📅 灰底块左上，与 📌/📋 栈错位）。 */
+    val calendarBadge: Boolean = false,
 )
 
 /**
@@ -59,6 +61,7 @@ object BlockVisualSpec {
         energyLow: Boolean,
         roamDay: Boolean,
     ): BlockForm {
+        if (block.calendarProjection) return BlockForm.CALENDAR_PROJECTION // #3 §10：投影块灰底+外部来源图标（precedence 最高）
         if (block.isCelebration) return BlockForm.CELEBRATION
         if (block.executionQuality == ScheduleBlock.QUALITY_SPARK) return BlockForm.SPARK
         val deep = block.source != ScheduleBlock.SOURCE_HUMAN &&
@@ -129,6 +132,7 @@ object BlockVisualSpec {
         val planBadge = block.planId != null && !block.pinned
         return BlockBadgeLayout(
             proposalChip = proposed,
+            calendarBadge = block.calendarProjection,
             celebrationOffsetDp = if (proposed) StUi.badgeOffsetOverlapDp else 0f,
             pinOffsetDp = when {
                 proposed -> StUi.badgeOffsetOverlapDp

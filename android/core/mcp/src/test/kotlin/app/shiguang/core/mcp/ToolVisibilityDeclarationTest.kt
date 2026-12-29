@@ -17,7 +17,8 @@ import kotlin.test.assertNull
  * 可见性声明回归钉子（goodhub 契约 `_meta.goodhub.visibility`）：
  * 读工具显式 shared（宿主聚合面可见）/ 写工具缺省 = default-deny PRIVATE。
  * 撤 [NativeToolFace] 装载处注入即红——防「接入方漏声明 → 宿主网关目录全数消失」复发
- * （2026-12-20 goodhub×shiguang 整合测试实证：14 工具无声明 → PC 网关目录 shiguang__ 命中 0）。
+ * （2026-12-20 goodhub×shiguang 整合测试实证：14 工具无声明 → PC 网关目录 shiguang__ 命中 0；
+ *   2026-12-30 v8 起十五工具——upsert_plan_note 进工具面）。
  */
 class ToolVisibilityDeclarationTest {
 
@@ -52,9 +53,9 @@ class ToolVisibilityDeclarationTest {
     }
 
     @Test
-    fun `14 工具全数在场且声明只增不改原字段`() = runTest {
+    fun `15 工具全数在场且声明只增不改原字段`() = runTest {
         val schemas = schemasByName()
-        assertEquals(14, schemas.size, "工具总数应恒 14（声明注入不得增删工具）")
+        assertEquals(15, schemas.size, "工具总数应恒 15（声明注入不得增删工具）")
         val listPlans = schemas["list_plans"]!!
         assertEquals("object", listPlans["inputSchema"]!!.jsonObject["type"]!!.jsonPrimitive.content,
             "原字段应原样保留（注入只加 _meta 键）")

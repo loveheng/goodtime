@@ -22,6 +22,8 @@
     <!-- 好友扫码建联：相机扫码读取对方名片二维码（§1.6 / Phase 4.6） -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- 系统日历只读投影（#3 §4/§11「日历投影」）：读当天/明天日历事件为 human+pinned 硬墙阻隔块；权限未授/查询失败静默降级无投影 -->
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <!-- 本地台账隐私面（日程/凭证/E2EE 材料）：禁系统云备份与 adb backup 提取（audit-hardening A8） -->
     <application
         android:label="拾光"

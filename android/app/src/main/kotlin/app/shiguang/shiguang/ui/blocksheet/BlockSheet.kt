@@ -76,6 +76,7 @@ fun BlockSheet(
     var plan by remember { mutableStateOf<Plan?>(null) }
     var fact by remember { mutableStateOf<app.shiguang.core.model.Artifact?>(null) }
     var warnings by remember { mutableStateOf<List<String>>(emptyList()) }
+    var boundNote by remember { mutableStateOf<String?>(null) }
     var rejectDialog by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<Char?>(null) } // 编辑态时刻 picker：'s'=从几点 / 'e'=到几点
 
@@ -83,6 +84,7 @@ fun BlockSheet(
         plan = vm.sheetPlan(block)
         fact = vm.factForBlock(block)
         warnings = vm.ruleWarnings(block)
+        boundNote = vm.noteForBlock(block)
     }
 
     fun run(action: suspend () -> Boolean) {
@@ -135,6 +137,21 @@ fun BlockSheet(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+            }
+            // 块绑定说明（v8：说明挂计划层块按引用共享；override 单次覆盖优先）
+            val noteText = boundNote
+            if (!noteText.isNullOrEmpty()) {
+                Spacer(Modifier.height(StScale.insetMd.dp))
+                Text(
+                    if (block.noteOverride != null) "块说明（单次覆盖）" else "块说明",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(palette.textSecondary),
+                )
+                Text(
+                    noteText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(palette.textSecondary),
+                )
             }
             Spacer(Modifier.height(StScale.insetMd.dp))
             // 通关卡嵌入（关联凭证首屏；无凭证整层消失 §A）
