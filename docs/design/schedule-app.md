@@ -362,6 +362,7 @@ update_plan：spec="2026-11-20 期末考试，共 3 科：高等数学、大学�
 | MCP 第一定律 | instructions 卷首：「AI 永远假设用户的生活处于布朗运动中……为用户捞起一颗珍珠」（六轮评审，2026-10-05 拍板） |
 | 日历投影 | device_calendar 只读、纯内存、human+pinned 硬墙不入库；权限失败静默降级（七轮评审，2026-10-05 拍板） |
 | 启动脚手架 | notes 首行 Landing Gear 约定（playbook）+ 块卡片浮层；零 schema 变更（七轮评审，2026-10-05 拍板） |
+| 块绑定说明 | **说明=独立实体挂计划层、块按引用绑定，多块可共享一条说明**（用户拍板 2026-10-10；该行曾在 P5 文档改写中丢失，2026-12-30 自 ef4f3e1 找回并施工落地）：解决块级无备注字段 + 重复任务每块复制说明两大缺陷；说明改动一处全部生效；块可携带单次覆盖（override）回落共享说明。实现四件（schema **v8** 已落地）：①数据层——`plan_notes` 独立表（id/plan_id→plans/content/created_at/updated_at/version，挂计划层）②块模型 `note_id` 可空软引用（不设 FK，先例 artifact_id；删除命令层同事务解绑）+ `note_override` 本地覆盖列（单次覆盖不入 note 表零孤儿清账，2026-12-30 用户拍板）③UI 块浮层显示绑定说明（覆盖优先回落共享）④MCP propose/adjust schema 支持 `note_ref`（引用）/`note_text`（内联新建，二选一）+ `note_override`；工具面 +1 `upsert_plan_note`（删说明 human-only 不进工具面）。过渡期 notes 首行约定（本表「启动脚手架」行）继续有效 |
 | 逆向记账 | 空白时段补记 done 块：**事实通道豁免排程校验**，计入深潜净值（七轮评审，2026-10-05 拍板） |
 | 精力/工具标签 | plans + energy_level/tool_required（默认 light/anywhere）；软政策+「换一个」换乘开关（七轮评审，2026-10-05 拍板） |
 | 三日水位线 | get_schedule days≤3 附容量水位线 + digest 附态势句；无新工具（七轮评审，2026-10-05 拍板） |
