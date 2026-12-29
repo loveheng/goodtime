@@ -2,9 +2,10 @@ package app.shiguang.shiguang.ui.nav
 
 /**
  * 壳层恒驻顶栏键（C 方案 2026-11-24 拍板）：TopAppBar 恒挂载于壳层 Scaffold，
- * 内容按路由键纯 fade（`StMotion.navTitleFadeMs` 150ms）切换——高度全程恒定
+ * 内容按路由键纯 fade（时长经 [ShiguangNavMotion.topBarFadeMs] 跟随内容转场语义：
+ * Tab 240ms / 层级 220ms）切换——高度全程恒定
  * （M3 内置 statusBars 避让），Scaffold padding.top 无瞬变，Tab↔子路由转场
- * 只剩 NavHost 内的页面动效（crossfade/slide），「切换在跳」整类消除。
+ * 只剩 NavHost 内的页面动效（cover/slide），「切换在跳」整类消除。
  *
  * 决策纯数据（JVM 可测，同 [ShiguangNavMotion] 口径）：[ShiguangTopBars.resolve]
  * 把 destination.route 映射为 [ShellTopBarSpec]；动态标题/actions（PlanDetail

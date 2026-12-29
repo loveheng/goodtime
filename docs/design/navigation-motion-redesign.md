@@ -46,11 +46,11 @@ updated: 2026-12-28
 
 | 语义 | 触发 | 动效 | 参数 |
 |---|---|---|---|
-| 平级切换 Tab | 底部三 Tab | **顺序淡变（旧页先 `fadeOut` 至背景、新页后 `fadeIn`，两页前景零时间重叠）**，零位移 | 总 120ms 分两半程：旧页 0–60ms 淡出、新页 60–120ms 淡入；同色背景恒定无闪屏，规避 Crossfade 半透明前景叠加的「设置→日程」残影（2026-12-28 真机确认回改，见 §风险） |
-| 层级下钻 Push/Pop | 子路由 `navigate()` / `popBackStack()` | **位移恒由 target 页执行**（顺应进入页在顶层）：Push=新页自右滑入 + 旧页原地微暗淡出；Pop=上一页自左滑入覆盖当前页 + 当前页原地淡出。不碰 zIndex | 220ms，曲线 `emphasizedDecelerate = Cubic(0.05,0.7,0.1,1)`（长尾、响应跟手），位移约 30% 屏宽 |
+| 平级切换 Tab | 底部三 Tab | **覆盖式零 alpha（新页不透明自右滑入盖住旧页，旧页原地静止，两页均不做 fade）**，短距位移 | 总 240ms（2026-12-28 五次拍板 160→240 修「像瞬切/闪一下」）、位移 30% 屏宽（与 Push 同档）；任意帧仅一页可见，前景零叠印从机制上根除「设置→日程」残影（2026-12-28 二次拍板，见 §风险） |
+| 层级下钻 Push/Pop | 子路由 `navigate()` / `popBackStack()` | **位移恒由 target 页执行**（顺应进入页在顶层）：Push=新页自右滑入 + 旧页原地微暗淡出；Pop=上一页自左滑入覆盖当前页 + 当前页原地淡出。不碰 zIndex | 220ms，曲线 `navDecelerate = Cubic(0.2,0.6,0.3,1)`（2026-12-28 四次拍板定稿），位移约 30% 屏宽 |
 | 浮层 Overlay | sheet / dialog | 保持系统内建，不与页面转场并发 | 系统默认 |
 
-> 曲线取舍：`emphasizedDecelerate` 起步 5% 时间走完 70% 进度（跟手），但正因「跳」，对已抱怨动画晃的用户需真机复核；备选折中曲线为标准 `fastOutSlowIn = Cubic(0.4,0,0.2,1)`。两者都进 `ShiguangNavMotion` 决策表，真机 A/B 后定稿，不写死在 UI 层。
+> 曲线定稿（2026-12-28 四次拍板，真机 A/B 收敛）：统一用 `navDecelerate = Cubic(0.2,0.6,0.3,1)`。三次拍板曾用 `emphasizedDecelerate = Cubic(0.05,0.7,0.1,1)`（起点斜率 14，5% 时间走 70%）→ 用户报「生硬」；改 `fastOutSlowIn = Cubic(0.4,0,0.2,1)`（起点斜率 0，点击瞬间不动）→ 用户报「设置→日程有延迟」。`navDecelerate` 起点斜率 3（点击即跟手、不突兀）+ 尾部 (0.3,1) 缓停，时间 11% 走 33%、31% 走 72%、65% 走 95%，取两者之间；Tab 时长四次拍板 200→160ms，五次拍板（模拟器慢放抓帧证实 22%/160ms 前 50ms 即滑完 72% 行程、肉眼看像瞬切）再把行程 0.22→0.30f、时长 160→240ms 让滑入可见，顶栏同步 240ms。**否决「新页淡入柔化硬边界」**：任意新页 alpha<1 都会透出底层静止旧页制造残影（与二次拍板刚根除的缺陷同源），柔化只走时长+曲线，保住 `TARGET_COVER` 前景零叠印不变量。
 
 **Predictive Back 独立分支（2.10.2 必须处理）**：Manifest 已开 `enableOnBackInvokedCallback="true"`。navigation-compose 2.10 的手势返回走 `inPredictiveBack` 分支，调用 `predictivePopExitTransition`，**页面级 `popExitTransition` 不会被调用**，默认动画是 `scaleOut(0.7f)` 且无 fade（「缩到 70% 后凭空消失」）——这才是「两段式/不跟手」的真正机制，而非简单的动画叠加。且 `predictivePopEnter/ExitTransition` 只能在 `NavHost` 级配置（destination 级字段是 internal 未开放）。
 
@@ -58,20 +58,20 @@ updated: 2026-12-28
 
 **Predictive 分支形态定版（2026-11-23 用户拍板：覆盖式零 alpha）**：初始方案的「纯连续 fade + 短距位移」真机自测发现进入页半透明透底，底层复核为结构错误——NavHost 内**进入页恒在上层**（zIndex 写死 0f）且 Seekable 中间态是驻留态，上层 fadeIn 等于让返回目标页透出下层内容，对下层做 fadeOut 则透出窗口背景，任意 progress 均脏。定版形态：**返回 = 目标页（上层）不透明自左滑入覆盖静止原页，全程零 alpha 动画**——`targetFadeIn=false`、`initialFadeOut=false`（`ExitTransition.None`），跟手性由位移自身承担；predictive 与常规 Pop 同一覆盖语义，仅 settle 时长（110ms）与位移比例（18%）更短。Crossfade 仅允许用于内容等价的 Tab 平级切换，禁用于一切层级返回。
 
-chrome 编排：顶部大标题**纯 fade 150ms**（无位移、无收展，尊重 2026-11-23「不做收缩/收展类退出动画」拍板）；底栏隐现由 72dp 全高滑改为 **fade + 12dp 位移 + `scaleIn(initialScale=0.96f)`**，`transformOrigin` 设底部居中（避免悬浮胶囊「凭空截断」），复用统一 spec，与内容同步且略早结束；Snackbar 换位纳入同一编排。
+chrome 编排：顶部大标题**顺序淡变时长跟随内容转场语义**（Tab 240ms / 层级 220ms，无位移、无收展，尊重 2026-11-23「不做收缩/收展类退出动画」拍板）；底栏隐现由 72dp 全高滑改为 **fade + 12dp 位移 + `scaleIn(initialScale=0.96f)`**，`transformOrigin` 设底部居中（避免悬浮胶囊「凭空截断」），复用统一 spec，与内容同步且略早结束；Snackbar 换位纳入同一编排。
 
 ### 架构落点（四层）
 
 1. **语义层（新增，纯 JVM 可测）**：`ui/nav/ShiguangNavMotion.kt` 提供 `resolve(from, to, isPop, isPredictiveBack) → TransitionSpec`（类型 + 时长 + 曲线 + 位移比例 + predictive 收尾）。把「这次该播什么」从散落的 lambda 抽成可单测决策表，方向由语义显式给出，不再让 Navigation 猜；`isPredictiveBack` 维度专供 2.10 手势返回分支分派。**不产出 zIndex**——层级由「位移恒由 target 执行」的动效配合法解决。
 2. **令牌层**：扩充 `StMotion`（`navTabFadeMs` / `navPushMs` / `navPushSlideFraction` / `navChromeShiftDp` / `navPredictiveSettleMs`），并新增 `emphasizedDecelerate` 控制点（与既有 `fastOutSlowIn` 并列供 A/B）。改值顺序：ui-design §3.3 → `StTokens.kt` → `StTokensValueTest` 对拍。
 3. **编排层**：`ShiguangNavHost` 四个 transition lambda 改消费 `ShiguangNavMotion`（Push/Pop 位移均给 target，不设 zIndex）；新增 `predictivePopExitTransition`（带 `swipeEdge`、以 `initialState` 取 from、纯连续无 delay）/ `predictivePopEnterTransition` 的 NavHost 级分派（destination 级 internal 不可配）；`navigateTab` 去掉 pop 误判、打显式语义标记；`ShiguangAppShell` 标题/底栏/Snackbar 消费同一 spec。
-4. **验证层**：`NavMotionSpecTest` 纯 JVM 矩阵（Tab↔Tab→Crossfade / Tab→子页→push target 位移 / 子页→返回→pop target 位移镜像 / 方向不随驻留翻转 / predictive 分支分派）+ `StTokensValueTest` 令牌对拍。真机仅最终验收位。
+4. **验证层**：`NavMotionSpecTest` 纯 JVM 矩阵（Tab↔Tab→覆盖式零 alpha / Tab→子页→push target 位移 / 子页→返回→pop target 位移镜像 / 方向不随驻留翻转 / predictive 分支分派）+ `StTokensValueTest` 令牌对拍。真机仅最终验收位。
 
 ### 无障碍降级
 
 **系统动画缩放（时长维度）由 Compose 自动处理，不重复实现**：Android 把 `Settings.Global.ANIMATOR_DURATION_SCALE` 实时映射到 Compose 的 `MotionDurationScale`（recomposer context），缩放为 0 时 `Animatable` / `animate*AsState` / `AnimatedVisibility` / `Transition` 全部在首帧 snap 到终态——包括本方案的 fade/slide/tween 都自动生效。**因此不写 `ContentObserver` 监听、不写自定义 `rememberAnimatorDurationScale`**——那是重复实现系统已有机制，且无法覆盖 spring/fling（fling 固定 scale=1）。
 
-**但 reduced motion 的形态维度需要自己的 flag**：系统缩放只把时长压到 0（内容直接 cut），而前庭敏感用户的设计诉求是「去掉位移/缩放、保留或替换淡变」。故在 `ShiguangTheme` 提供 `LocalReducedMotion`（CompositionLocal，Android 侧用 `Settings.Global.getFloat(...) == 0f` + `ContentObserver` 监听，变化实时刷新该 flag），`ShiguangNavMotion.resolve` 读取它：reduced motion 下 Tab 仍走短淡变（时长已被系统压 0，实际瞬切）、Push/Pop 去掉 30% 位移仅保留原地淡变。这样既零重复监听系统机制，又满足形态降级设计。
+**但 reduced motion 的形态维度需要自己的 flag**：系统缩放只把时长压到 0（内容直接 cut），而前庭敏感用户的设计诉求是「去掉位移/缩放、保留或替换淡变」。故在 `ShiguangTheme` 提供 `LocalReducedMotion`（CompositionLocal，Android 侧用 `Settings.Global.getFloat(...) == 0f` + `ContentObserver` 监听，变化实时刷新该 flag），`ShiguangNavMotion.resolve` 读取它：reduced motion 下 Tab 覆盖式去位移保淡变（时长已被系统压 0，实际瞬切）、Push/Pop 去掉 30% 位移仅保留原地淡变。这样既零重复监听系统机制，又满足形态降级设计。
 
 ## 美学与人机交互评估
 
@@ -105,10 +105,12 @@ chrome 编排：顶部大标题**纯 fade 150ms**（无位移、无收展，尊�
 
 ## 风险与边界
 
-- **Crossfade 半透明叠加（2026-12-28 真机确认失败并系统性收口）**：原 Tab 120ms 同时淡入淡出，两页前景短暂半透明共存；虽同色背景（`#141218`）且大标题已抽离 Shell，但「设置→日程」实测见旧页内容残影。实证：`scripts/agent-tools/transition-frames.py` 以 `animator_duration_scale=10` 慢放抓中间帧，Crossfade 中间帧墨量 0.1204 > 两页各自 0.0575/0.0773（双页前景叠加），顺序淡变版降至 0.0081（零重叠）。回改=Tab 改顺序淡变（旧页 0–60ms 先淡出、新页 60–120ms 后淡入），顶栏同步顺序淡变且时长对齐 `navTabFadeMs`（150→120）消 chrome 错位；总时长 120ms 与零位移不变，同色背景恒定故无闪屏。系统性收口：`NavTransitionSpec.overlapGuard()` 把「前景零叠影」形式化为四选一不变量（`NavMotionSpecTest` 160 组全组合 + 反例钉）、`ShellRouteFamily` 收口归族并与顶栏表联合对拍（`ShellRouteFamilySpecTest`）；ADR 见 decisions.md「系统性收口轮」。
+- **Tab 转场残影三次归因与最终定版（2026-12-28 全天三轮，用户拍板覆盖式）**：① 晨间「Crossfade 同时淡入淡出」真机实证失败——两页前景短暂半透明共存，`transition-frames.py` 慢放抓中间帧墨量 0.1204 > 两页各自 0.0575/0.0773（双页前景叠加）；② 午间改「顺序淡变」（旧页 0–60ms 淡出、新页 60–120ms 淡入）深色模式实证有效（墨量降至 0.0081）；③ 晚间用户复报浅色模式残影——真机连拍 c12/c14/c15 帧双页文字叠印，根因=浅色卡片 `#ECEFF1` 对背景 `#FEF7FF` 仅 ΔL≈3.7 低对比度下，每页各 60ms 半透明期的卡片轮廓肉眼可察，「零时间重叠」数学成立≠视觉无残影。**最终定版=覆盖式零 alpha**：新页不透明自右滑入 22% 屏宽盖住旧页、旧页原地静止，两页均不做 fade——任意帧仅一页可见，前景零叠印从机制上根除，与 Push/Pop 同保障机制（`TARGET_COVER`）。`overlapGuard()` 不变量同步收口为三选一（`TARGET_COVER`/`ZERO_ALPHA_COVER`/`SNAP`），`SEQUENTIAL_FADE` 判据退役；反例钉双历史缺陷（同时淡变与顺序淡变均判 `NONE`）。顶栏时长同步 160ms（`navTitleFadeMs` 120→160，与内容 `navTabCoverMs` 同窗）。ADR 见 decisions.md「系统性收口轮」二次拍板。**（后经三次～五次拍板迭代：曲线定稿 `navDecelerate`、行程 0.22→0.30f、时长 160→240ms——现行参数以 §三类语义表与 `StMotion` 令牌为准，本段仅留二次拍板时的归因记录）**
 - **target 位移的语义正确性**：Push/Pop 位移恒由 target 执行，须靠 `NavMotionSpecTest` 覆盖 Push/Pop 两向，防方向镜像写反。
 - **Predictive Back 分派表维护成本**：2.10 的 predictive transition 只能在 NavHost 级配置，新增页面须同步更新分派表——这是库限制（destination 级字段 internal 未开放），非本方案引入；分派逻辑与页面自行声明共用 `ShiguangNavMotion` 同一份规则防漂移。
 - **Predictive 转场的连续性**：Seekable 由手势 progress 驱动，任何 `delayMillis` 都会造成「先不动后跳变」的不跟手——只写纯连续位移（2026-11-23 拍板后 fade 已整体移除，见 §2.10 覆盖式零 alpha），并在真机慢速手势下专测。
-- **曲线手感**：`emphasizedDecelerate` 起步陡（5% 时间走 70%），对已嫌动画晃的用户需真机 A/B，与 `fastOutSlowIn` 二选一后定稿。
+- **曲线手感（2026-12-28 四次拍板定稿）**：真机 A/B 两极端均否——`emphasizedDecelerate` 起点斜率 14 报「生硬」、`fastOutSlowIn` 起点斜率 0 报「延迟」；定稿 `navDecelerate = Cubic(0.2,0.6,0.3,1)`（起点斜率 3 点击即跟手、尾部缓停）。否决「新页淡入柔化硬边界」方案（alpha<1 透出底层旧页=残影，与二次拍板刚根除缺陷同源）——柔化只走时长+曲线，保住 `TARGET_COVER` 零叠印不变量。
+- **滑入可见性（2026-12-28 五次拍板，修「像瞬切/闪一下」）**：模拟器慢放抓帧证实 22% 位移/160ms 下前 50ms 即滑完 72% 行程，浅色背景边界低对比 → 肉眼只捕捉到「闪一下」、滑入过程不可见。只调「量」不动曲线：Tab 行程 0.22→0.30f（与 Push 同档）、时长 160→240ms、顶栏同步 240ms，让覆盖式滑入可被眼睛看见；曲线 `navDecelerate`、零 alpha 覆盖、旧页静止均不变，仍保住 `TARGET_COVER` 零叠印不变量。
+- **navigateTab 栈策略与 pop 误判残影（2026-12-29 七次拍板，修「设置→日程」残影真因）**：§根因诊断 #2 记载的「push/pop 方向摇摆」当时只修了转场方向分派（`isPop` 显式给出），**栈策略本身未动**——`popUpTo(start){saveState=true}+restoreState=true` 仍使 Navigation 2.10.2 把 Tab 切换判为 pop（诊断日志实证 `pop=true`），pop 路径下 NavHost 对恢复态旧栈条目的转场判定异常 → 内容区双页淡化叠印（真机 10x 慢放 p09–p14 六帧渐变实证；顶栏清晰=残影只在内容区）。**定版=单栈 + `launchSingleTop`**：Tab 切换恒为纯 push、自定义转场必生效、栈顶幂等（六次拍板 onPress 双触发依赖此语义）；三栈模式因 `NavOptions` 2.10.2 无栈 id API 不可行。代价（已接受）：Tab 内子路由驻留栈中，切 Tab 再回来返回键先退子路由（与主流单栈 Tab 实现一致，子路由状态由各自 ViewModel 承载）。复验=诊断日志 `pop=false` + 慢放连拍新页覆盖式滑入无叠印。
 - **不动范围**：`GestureBlock` 长按/融化、`Dashboard` 安全线等微动画参数符合规格，本次不碰，避免范围蠕变。
 - **收益重心**：工作量集中在语义层与测试矩阵，不在 UI 接线——把动效决策变成可测纯逻辑，以后调手感只改一处决策表。

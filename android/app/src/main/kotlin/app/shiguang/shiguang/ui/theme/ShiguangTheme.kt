@@ -208,6 +208,12 @@ object ShiguangMotion {
         StMotion.emphasizedDecelerateX2, StMotion.emphasizedDecelerateY2,
     )
 
+    /** nav-decelerate = Cubic(0.2, 0.6, 0.3, 1)（2026-12-28 四次拍板，导航统一曲线：起步跟手不延迟、尾部缓停不生硬）。 */
+    val navDecelerate = CubicBezierEasing(
+        StMotion.navDecelerateX1, StMotion.navDecelerateY1,
+        StMotion.navDecelerateX2, StMotion.navDecelerateY2,
+    )
+
     /** 安全线点亮 spring 单次（阻尼 0.75 / 刚度 400，名义感知 ≈250ms 为窗口径非时长参数）。 */
     fun safelineSpring(): AnimationSpec<Float> =
         spring(dampingRatio = StMotion.springDampingRatio, stiffness = StMotion.springStiffness)

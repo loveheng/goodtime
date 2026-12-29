@@ -12,12 +12,13 @@
     <!-- P3 后台服务规格（fgs_housekeeper.md 过目）：specialUse 型 FGS 权限 + 过夜日切精确闹钟 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-    <!-- goodhub 本地插件签名权限（契约 §1.2.6，B2）：声明方=服务提供方（本 app），
-         goodhub 侧只 <uses-permission>；两 app 须同签名（同机 debug keystore），
-         否则 bind 直接 SecurityException（无降级）。 -->
-    <permission
-        android:name="com.zzh.goodhub.permission.MCP_SERVER"
-        android:protectionLevel="signature" />
+    <!-- goodhub 本地插件签名权限（契约 §1.2.6，B2）：定义权归属（2026-12-28 治理拍板，
+         SSOT=goodshare docs/design/mcp-permission-ownership.md）——MCP_SERVER 的 <permission>
+         定义唯一归 goodhub 宿主单源持有；本 app 是插件方：只引用不定义（同名 signature 权限
+         多定义主必撞 INSTALL_FAILED_DUPLICATE_PERMISSION，2026-12-28 两次实证）。服务护门
+         android:permission= 语义不变。两 app 同签名（同机 debug keystore / 同 release keystore 族）
+         即获 signature 授权。 -->
+    <uses-permission android:name="com.zzh.goodhub.permission.MCP_SERVER" />
     <!-- 好友扫码建联：相机扫码读取对方名片二维码（§1.6 / Phase 4.6） -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>

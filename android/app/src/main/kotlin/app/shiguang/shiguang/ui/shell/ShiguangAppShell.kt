@@ -1,5 +1,8 @@
 package app.shiguang.shiguang.ui.shell
 
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -48,12 +51,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.foundation.interaction.InteractionSource
 import kotlin.math.roundToInt
 import app.shiguang.core.tokens.StMotion
 import app.shiguang.shiguang.ui.theme.ShiguangMotion
@@ -106,6 +115,17 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import app.shiguang.core.model.SettingsKeys
 import kotlinx.serialization.json.contentOrNull
+
+/** 空 indication：底部 Tab 按下即切、去 M3 涟漪反弹（2026-12-28 六次拍板）。 */
+private object NoRippleIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = NoRippleNode
+    override fun hashCode(): Int = System.identityHashCode(this)
+    override fun equals(other: Any?): Boolean = other === this
+}
+
+private object NoRippleNode : Modifier.Node(), DrawModifierNode {
+    override fun ContentDrawScope.draw() = drawContent()
+}
 
 /**
  * 主框架壳（routing_map OP1/OP4 拍板：三顶层 destination，本件=bottomBar+FAB 宿主；
@@ -331,20 +351,21 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
             // 残留半透明残像（真机实证 f04 帧顶栏「协同日程」淡影）。现按目标路由 kind
             // 分派，**两档均顺序淡变**（旧标题先淡出至透明、新标题后淡入，两标题前景零
             // 时间重叠=不叠印；同时淡变会致两标题交叉淡化共存，12-28 已实证否）：
-            //   TAB（平级）→ 顺序淡变 120ms（60+60，与内容 navTabFadeMs 同窗）
+            //   TAB（平级）→ 顺序淡变 240ms（120+120，与内容 navTabCoverMs 同窗，2026-12-28 五次拍板 160→240）
             //   BACK/CLOSE（层级）→ 顺序淡变 220ms（110+110，与内容 navPushMs 同窗，消 chrome 错位）
+            // 曲线统一 navDecelerate（四次拍板）：起点斜率 3 点击即动，消 fastOutSlowIn 起点斜率 0 的延迟感。
             val tabHalfMs = StMotion.navTitleFadeMs / 2
-            val tabFadeSpec = tween<Float>(tabHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
-            val tabFadeInSpec = tween<Float>(tabHalfMs, delayMillis = tabHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
+            val tabFadeSpec = tween<Float>(tabHalfMs, easing = ShiguangMotion.navDecelerate)
+            val tabFadeInSpec = tween<Float>(tabHalfMs, delayMillis = tabHalfMs, easing = ShiguangMotion.navDecelerate)
             val pushHalfMs = StMotion.navPushMs / 2
-            val pushFadeSpec = tween<Float>(pushHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
-            val pushFadeInSpec = tween<Float>(pushHalfMs, delayMillis = pushHalfMs, easing = ShiguangMotion.emphasizedDecelerate)
+            val pushFadeSpec = tween<Float>(pushHalfMs, easing = ShiguangMotion.navDecelerate)
+            val pushFadeInSpec = tween<Float>(pushHalfMs, delayMillis = pushHalfMs, easing = ShiguangMotion.navDecelerate)
             AnimatedContent(
                 // spec 与 entry 配对：转场淡出帧须按「旧态自己的 entry」解析动态状态
                 // （toRoute 必须与 spec 匹配；对新 entry 解析旧 spec 会 route 不匹配）
                 targetState = ShiguangTopBars.resolve(destRoute) to backStack,
                 // 时序按目标路由 kind 分派：targetState.first 即 resolve 产出的 ShellTopBarSpec，
-                // 直接读 .kind——TAB=顺序淡变 120ms / BACK·CLOSE=顺序淡变 220ms。禁反查表/自造方向判定。
+                // 直接读 .kind——TAB=顺序淡变 240ms / BACK·CLOSE=顺序淡变 220ms。禁反查表/自造方向判定。
                 transitionSpec = {
                     if (targetState.first.kind == ShellTopBarKind.TAB) {
                         fadeIn(tabFadeInSpec) togetherWith fadeOut(tabFadeSpec)
@@ -360,9 +381,11 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
         bottomBar = {
             // ui-design §3.1（2026-11-18 拍板）：64dp 仅图标（无标签，双层结构在 64dp 含手势带内裁切）
             // + 下滑隐藏/上滑重现（scroll-aware chrome，slide 动效）
+            // 底栏隐现时长与 Tab 内容转场同窗（navTabCoverMs=240，2026-12-28 验证轮修
+            // 漏改——旧版沿用 navTabFadeMs=120 与顶栏 240ms 不同窗，chrome 节奏错位）
             val navBarShiftPx = with(LocalDensity.current) { StMotion.navChromeShiftDp.dp.toPx().roundToInt() }
-            val chromeSpec = tween<Float>(StMotion.navTabFadeMs, easing = ShiguangMotion.emphasizedDecelerate)
-            val chromeOffsetSpec = tween<IntOffset>(StMotion.navTabFadeMs, easing = ShiguangMotion.emphasizedDecelerate)
+            val chromeSpec = tween<Float>(StMotion.navTabCoverMs, easing = ShiguangMotion.navDecelerate)
+            val chromeOffsetSpec = tween<IntOffset>(StMotion.navTabCoverMs, easing = ShiguangMotion.navDecelerate)
             val navBarOrigin = TransformOrigin(0.5f, 1f)
             AnimatedVisibility(
                 visible = navBarVisible,
@@ -373,59 +396,72 @@ fun ShiguangAppShell(modifier: Modifier = Modifier) {
                     slideOutVertically(chromeOffsetSpec) { navBarShiftPx } +
                     scaleOut(chromeSpec, targetScale = StMotion.navChromeScaleInitial, transformOrigin = navBarOrigin),
             ) {
-                NavigationBar(
-                    modifier = Modifier.height(StScale.navBarHeightDp.dp),
-                    // 内建 bottom inset（手势带 24dp）保留：图标+标签悬于其上，
-                    // 与系统小横条不重叠（对齐云闪付同级高度）
-                    containerColor = MaterialTheme.colorScheme.background,
-                ) {
-                    // ui-design §3.1（2026-11-18 拍板，云闪付参考）：选中态无药丸底，
-                    // 纯靠图标着色区分——选中=primary，未选中=中性灰
-                    val navItemColors = NavigationBarItemDefaults.colors(
-                        indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    )
-                    NavigationBarItem(
-                        selected = isTodayFamily,
-                        onClick = { nav.navigateTab(ShiguangRoute.Today) },
-                        icon = {
-                            Icon(
-                                Icons.Outlined.CalendarMonth,
-                                contentDescription = "日程",
-                                tint = if (isTodayFamily) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        label = { Text("日程") },
-                        colors = navItemColors,
-                    )
-                    NavigationBarItem(
-                        selected = isPlans,
-                        onClick = { nav.navigateTab(ShiguangRoute.Plans) },
-                        icon = {
-                            Icon(
-                                Icons.AutoMirrored.Outlined.ListAlt,
-                                contentDescription = "清单",
-                                tint = if (isPlans) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        label = { Text("清单") },
-                        colors = navItemColors,
-                    )
-                    NavigationBarItem(
-                        selected = !isTodayFamily && !isPlans,
-                        onClick = { nav.navigateTab(ShiguangRoute.Settings) },
-                        icon = {
-                            Icon(
-                                Icons.Outlined.Settings,
-                                contentDescription = "设置",
-                                tint = if (!isTodayFamily && !isPlans) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        label = { Text("设置") },
-                        colors = navItemColors,
-                    )
+                // 按下即切（2026-12-28 六次拍板，修「按钮按下反弹之后页面才开始切换」）：
+                // M3 NavigationBarItem 的 ripple 在 DOWN 扩散、onClick 导航在 UP 触发，
+                // 造成「先看到按钮反弹、页面才动」的空档。局部关 indication 去涟漪，
+                // 并用 onPress 在 DOWN 立即触发导航；onClick 保留供无障碍 TalkBack 语义点击
+                // （navigateTab 幂等，双触发无害）。
+                CompositionLocalProvider(LocalIndication provides NoRippleIndication) {
+                    NavigationBar(
+                        modifier = Modifier.height(StScale.navBarHeightDp.dp),
+                        // 内建 bottom inset（手势带 24dp）保留：图标+标签悬于其上，
+                        // 与系统小横条不重叠（对齐云闪付同级高度）
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ) {
+                        // ui-design §3.1（2026-11-18 拍板，云闪付参考）：选中态无药丸底，
+                        // 纯靠图标着色区分——选中=primary，未选中=中性灰
+                        val navItemColors = NavigationBarItemDefaults.colors(
+                            indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        )
+                        fun pressModifier(route: ShiguangRoute) = Modifier.pointerInput(route) {
+                            detectTapGestures(onPress = { nav.navigateTab(route) })
+                        }
+                        NavigationBarItem(
+                            modifier = pressModifier(ShiguangRoute.Today),
+                            selected = isTodayFamily,
+                            onClick = { nav.navigateTab(ShiguangRoute.Today) },
+                            icon = {
+                                Icon(
+                                    Icons.Outlined.CalendarMonth,
+                                    contentDescription = "日程",
+                                    tint = if (isTodayFamily) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            label = { Text("日程") },
+                            colors = navItemColors,
+                        )
+                        NavigationBarItem(
+                            modifier = pressModifier(ShiguangRoute.Plans),
+                            selected = isPlans,
+                            onClick = { nav.navigateTab(ShiguangRoute.Plans) },
+                            icon = {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.ListAlt,
+                                    contentDescription = "清单",
+                                    tint = if (isPlans) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            label = { Text("清单") },
+                            colors = navItemColors,
+                        )
+                        NavigationBarItem(
+                            modifier = pressModifier(ShiguangRoute.Settings),
+                            selected = !isTodayFamily && !isPlans,
+                            onClick = { nav.navigateTab(ShiguangRoute.Settings) },
+                            icon = {
+                                Icon(
+                                    Icons.Outlined.Settings,
+                                    contentDescription = "设置",
+                                    tint = if (!isTodayFamily && !isPlans) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            label = { Text("设置") },
+                            colors = navItemColors,
+                        )
+                    }
                 }
             }
         },

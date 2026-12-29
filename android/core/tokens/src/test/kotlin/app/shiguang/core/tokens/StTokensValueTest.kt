@@ -114,6 +114,11 @@ class StTokensValueTest {
         assertEquals(0.7f, StMotion.emphasizedDecelerateY1)
         assertEquals(0.1f, StMotion.emphasizedDecelerateX2)
         assertEquals(1f, StMotion.emphasizedDecelerateY2)
+        // nav-decelerate = Cubic(0.2, 0.6, 0.3, 1)（2026-12-28 四次拍板，导航统一曲线）
+        assertEquals(0.2f, StMotion.navDecelerateX1)
+        assertEquals(0.6f, StMotion.navDecelerateY1)
+        assertEquals(0.3f, StMotion.navDecelerateX2)
+        assertEquals(1f, StMotion.navDecelerateY2)
         // 导航时长/位移令牌
         assertEquals(120, StMotion.navTabFadeMs)
         assertEquals(220, StMotion.navPushMs)
@@ -121,9 +126,13 @@ class StTokensValueTest {
         assertEquals(12f, StMotion.navChromeShiftDp)
         assertEquals(110, StMotion.navPredictiveSettleMs)
         assertEquals(0.96f, StMotion.navChromeScaleInitial)
-        assertEquals(120, StMotion.navTitleFadeMs)
+        assertEquals(240, StMotion.navTitleFadeMs)
         assertEquals(0.18f, StMotion.navPredictiveSlideFraction)
         assertEquals(0.85f, StMotion.navOutgoingAlphaDim)
+        // Tab 覆盖式滑入令牌（2026-12-28 五次拍板修「像瞬切/闪一下」：160→240ms、0.22→0.30f；
+        // 曲线 navDecelerate，不做新页淡入以保住 TARGET_COVER 前景零叠印不变量）
+        assertEquals(240, StMotion.navTabCoverMs)
+        assertEquals(0.30f, StMotion.navTabCoverSlideFraction)
     }
 
     @Test

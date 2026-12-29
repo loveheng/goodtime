@@ -238,14 +238,40 @@ object StMotion {
     const val emphasizedDecelerateX2: Float = 0.1f
     const val emphasizedDecelerateY2: Float = 1f
 
+    /**
+     * nav-decelerate = Cubic(0.2, 0.6, 0.3, 1)（2026-12-28 四次拍板，导航统一曲线）。
+     * 真机 A/B 收敛：emphasizedDecelerate 起点斜率 14（5% 时间走 70%）报「生硬」，
+     * fastOutSlowIn 起点斜率 0（点击瞬间不动）报「延迟」；本曲线起点斜率 3（起步即跟手、
+     * 不突兀）+ 尾部 (0.3,1) 缓停，取两者之间。时间 11% 走 33%、31% 走 72%、65% 走 95%。
+     */
+    const val navDecelerateX1: Float = 0.2f
+    const val navDecelerateY1: Float = 0.6f
+    const val navDecelerateX2: Float = 0.3f
+    const val navDecelerateY2: Float = 1f
+
     /** 导航语义分层时长/位移（hci-optimization，ui-design §3.3；设计 SSOT=navigation-motion-redesign.md）。 */
     const val navTabFadeMs: Int = 120
     const val navPushMs: Int = 220
     const val navPushSlideFraction: Float = 0.3f
+    /**
+     * Tab 平级覆盖式滑入时长/位移（2026-12-28 用户拍板：浅色模式顺序淡变半透明期残影可见，
+     * 改覆盖式——新页自右滑入盖住旧页，前景零叠印从机制上根除）。
+     * 比例小于 Push 的 0.3f：Tab 是高频操作，短距覆盖更克制。
+     * 曲线收敛（2026-12-28 四次拍板，修「延迟」）：导航曲线统一改
+     * [navDecelerateX1]..[navDecelerateY2] 的 navDecelerate——起点斜率 3 点击即动（消 fastOutSlowIn
+     * 起点斜率 0 的延迟感），远小于 emphasizedDecelerate 的 14（不回生硬），尾部缓停。
+     * 五次拍板（2026-12-28，修「像瞬切/闪一下」）：模拟器中慢放抓帧证实 22%/160ms 下前 50ms
+     * 即滑完 72% 行程、肉眼只捕捉到闪一下；行程 0.22→0.30f（与 Push 同档）、时长 160→240ms
+     * 让覆盖式滑入可被眼睛看见，旧页仍静止、单目标运动矢量（无双重运动）。
+     * 刻意不做新页淡入——任意新页 alpha<1 都会透出底层静止旧页制造残影（与 12-28 三次真机
+     * 抓帧根除的缺陷同源），故只走位移+时长+曲线，保持 TARGET_COVER 前景零叠印不变量。
+     */
+    const val navTabCoverMs: Int = 240
+    const val navTabCoverSlideFraction: Float = 0.30f
     const val navChromeShiftDp: Float = 12f
     const val navChromeScaleInitial: Float = 0.96f
-    /** 顶栏标题顺序淡变时长；2026-12-28 与 Tab 内容 navTabFadeMs 对齐（旧 150ms 致顶栏淡影慢于内容、chrome 错位）。 */
-    const val navTitleFadeMs: Int = 120
+    /** 顶栏标题顺序淡变时长；与 Tab 内容转场 navTabCoverMs 同窗（240ms，chrome 错位防线）。 */
+    const val navTitleFadeMs: Int = 240
     /** predictive back 手势返回收尾时长（覆盖式零 alpha：不透明短距位移，不叠加二次位移）。 */
     const val navPredictiveSettleMs: Int = 110
     const val navPredictiveSlideFraction: Float = 0.18f
