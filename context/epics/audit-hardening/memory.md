@@ -2,8 +2,9 @@
 dev-loop: memory
 format: v1
 epic: audit-hardening
-total-merged: 1
-last-merge: 2026-12-27
+total-merged: 2
+last-merge: 2026-12-29
+state: maintenance
 ---
 
 # audit-hardening
@@ -16,7 +17,16 @@ last-merge: 2026-12-27
 - 2026-12-27 A3 delete_plan 级联：用户四段方案定稿（方案 A+子树整体删除）。单事务级联（背景销毁→artifacts detach→blocks 解绑→计划叶先删除）；外键 NO ACTION 护栏保留、否决 DDL CASCADE；fixed_slots 取证为零引用不涉。方案稿曾写「复用 §399 ≤3 上限」——删除语义改全子树递归，§11 留痕已标注
 - 2026-12-27 B12 today_energy 口径：用户拍板以代码现行为准（修文档不改码）——AI 可经 update_settings 写 today_energy、日切不重置；UI 点选与 AI 调整双通道并存（SSOT §6/§11 已回写）
 - 2026-12-27 B13 协同入口门禁：用户拍板「入口门禁」——SettingsPage 协同段 RELAY_BASE_URL 非空门禁，未配置生产值时入口不显示（D27 落实）
+- 2026-12-29 物理挤压 reflow（#2 拍板）：A 总量超预算 或 B focus 撞 AI 可动块双判 + 填充率红线 60% + 三级阻尼贪心 + 单事务 + data.undo 预像；restoreReflow 逐块 CAS，human-only
+- 2026-12-29 panic_clear 死锁收口（用户拍板）：事务内禁 repo 重入读（DbWriteQueue 持锁再入即死锁），blockConflict 改纯函数
+
+## 收官（2026-12-29）
+
 - 2026-12-27 B5 拆分方案：方案 A 用户放行，ResidualHandler 按域机械搬运四阶段（Backgrounds→Facts→Settings→ScheduleOps），命令形状/API 面零变更，全量回归守护
+- 2026-12-27 B11 管家派生三链落地（orphanDigest/danglingPlans/needsClarification），跨域双计补互斥规则；常量落 ScheduleRules（14 天/180min）
+- 2026-12-27 B6/B7/B8 UI 边界三批：repo 收回 VM、裸 JsonObject 类型化、8 浮层态 rememberSaveable、全 UI !! 清零、吞错补反馈、稳定 id 键、TalkBack 语义
+- 决策全文见挂载底子文档 docs/design/audit-hardening.md §5 决策日志（本档不复制）
+- epic 收官：A1–A9 + B1–B13 全落地；余账三真机观察项转 misc 待办（context/todos.md）
 
 ## 正文提炼
 
@@ -43,4 +53,4 @@ last-merge: 2026-12-27
 - 编译错误常发于漏 import（B3/B5 两阶段共四次）——机械搬运后先 compile 再跑测
 
 ## 断点
-- [断点] 下一步：R8 冒烟闸门模拟器走查毕（2026-12-27：release HTTP 面全绿+A7 负向 401/413/403 全中；Binder 面 debug+goodhub 宿主自动挂载通；首启 4 步引导无崩溃）——B 批收官，epic 余账仅真机遗留三观察项（release+goodhub 同签名 Binder 复验、proguard 混淆面复核、Keystore 损坏恢复场景），均挂真机；可转 misc 或收官归档
+- [断点] 已完结：A1-A9 + B1-B13 全落地，三真机观察项移交 misc 待办；决策日志归档 docs/design/audit-hardening.md §5

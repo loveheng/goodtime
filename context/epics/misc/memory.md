@@ -29,4 +29,4 @@ last-merge: 2026-10-10
 - [风险] 两个疑似 bug 待查（全局 todos 已登记）：①adjust_blocks move 仅给 start_min 时块坍缩 5 分钟（19:00-20:30 → 18:00-18:05，应保持时长）②melted 块仍参与 propose_schedule 占用碰撞检查（与「无痕蒸发回愿望池」语义矛盾）。
 
 ## 断点
-- [断点] 下一步：残影真因（navigateTab 栈策略 pop 误判）已修，release 44088 装机 PLQ110；待用户日常使用确认手感；工作区含六次拍板全部改动+三处一致性问题修复+本次单栈修复，未提交
+- [断点] 下一步：#3 系统日历只读投影全五切片完工（平台件/校验硬墙/get_schedule 搭载/UI 灰底/收尾）——CalendarContract 真实 reader 列语义与 READ_CALENDAR 权限 UI 挂真机轮；misc 积压 9 条（>10 阈值边缘）建议 ::todo-groom
