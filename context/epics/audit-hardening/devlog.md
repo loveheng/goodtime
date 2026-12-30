@@ -2,21 +2,6 @@
 dev-loop: devlog
 format: v1
 epic: audit-hardening
-total-merged: 2
-last-merge: 2026-12-29
+total-merged: 13
+last-merge: 2026-12-30
 ---
-
-（开发过程日志按行追加：[变更]/[验证]/[note]/[SSOT 修正]；≥5 条自动归并进 memory.md——dev-loop §2）
-- [2026-12-29] [note]: epic 收官归档（::done），devlog 11 条已归并进 memory.md 正文与 docs/design/audit-hardening.md §5 决策日志
-
-- [2026-12-27] [变更]: B6 UI 边界批1（audit-hardening B6）：①TodayViewModel.repo 公开仓储收回 VM（val→private，K3 落点纪律）——NowNextCard 改经 vm::nowNext 装载（load 函数参数），SchedulePage 装配点同步改接 ②WeekView/MonthView 裸 JsonObject 换类型化模型：新建 WeekMonthModels.kt（WeekOverviewData/WeekDayData/WeekBlock/MonthOverviewData/MonthDayData + parseWeekOverview/parseMonthOverview），ScheduleQueries JSON 在 VM 装载期单次映射，UI 重组零重复解析；layoutBlocks/WeekLaneSlot 切 WeekBlock 类型化输入，WeekMonthGridTest 同步迁移
-- [2026-12-27] [验证]: arch-guard 8 条过 + 全量 test 全绿（prod+dogfood，BUILD SUCCESSFUL）
-- [2026-12-27] [变更]: B7 UI 加固批2收尾（audit-hardening B7）：延续工作区先行改动（ShiguangAppShell 浮层态 rememberSaveable+OverlaySavers、TodayViewModel 吞错反馈/requireId、TieredConfirmCard busy try/finally 已毕），本轮补毕余下 !! 清零：PlanFactsViewModel/FactSheetsViewModel deleteArtifact id 缺失抛 ActionException 走事件面、PlanDetailPage ViewBody plan?:return、BlockSheet 委托属性 smart cast 改 ?.let、MemberCalendarViewModel 冗余双判空归一、PlanDetailViewModel subtree/walk/save/answer 畸形 id 降级。验证：arch-guard 8 条全过 + gradlew test 全绿（dogfood/prod 双 flavor）
-- [2026-12-27] [变更]: B7 UI 加固批2（audit-hardening B7）：①壳层 8 浮层态 rememberSaveable（丢失点 #9 契约）——新建 OverlaySavers.kt 四 saver（ScheduleBlock/Artifact/QuickNoteDraft/SwapReq 经 map JSON 字符串往返，坏串返回 null=浮层不恢复）；NewBlockRequest 例外留 remember（持 ScheduleDayData 装配数据非 Bundleable，进程死亡后由用户重唤，注释留痕）②全 UI 清 !! 30+ 处——TodayViewModel 命令面收 requireId() 助手（id 缺失抛 ActionException 走事件面反馈非 NPE）、事件消费点空值守卫跳过、装配层 ?: return 降级 ③TodayViewModel 批量确认/否决吞错补反馈：成败计数汇总，失败播 error 事件（全成保持静默）④TieredConfirmCard runBatch busy 门禁 try/finally（批量中途异常按钮不锁死）
-- [2026-12-27] [变更]: B8 UI 加固批3（audit-hardening B8）：collab 域 LazyColumn 索引键改稳定 id（MemberCalendar→bundle.id / DecisionMatrix→stepId / Friends 三名单→userId）消除删步错位；MyQrPage 720×720 像素循环后台化（produceState+Dispatchers.Default，并行会话先行）；电量档与紧凑周块 48dp 触控面（material3.minimumInteractiveComponentSize，WeekView/Dashboard）；Week/Month/Timeline TalkBack 语义（块标签时段/格描述/窗口描述，并行会话先行）。本会话补修三处编译错：WeekView 导入误指 foundation.layout（该符号在 material3）/Dashboard 缺导入/DecisionMatrixPage 键改后残留 sorted[i]。验证：arch-guard 8 条全过 + gradlew test 全绿（PlanDetailViewModelTest 全量首跑 3 failed 为 flaky 同形，单跑与全量复跑均绿）
-- [2026-12-27] [变更]: B11 切片1-3 管家派生三连（audit-hardening B11）：①orphanDigest+isRefrigerated（孤儿=无排期块且 updated_at ≥7 天池计划；新增 BridgeRepositoryPort.listPlansRaw 行级直读——golden 向量钉 list_plans 键集不含时间列，工具面零波及；DartBridge 桥期替身返空表）+9 红测；②danglingPlans（Dangling 三条件：子树曾启动史(done/confirmed/missed 后置态)+无未来排期+无未决 open_items，根粒度）+8 红测；③needsClarification（open_items 未答且行龄 ≥14 天 / 高阻力 importance+estimate≥180min 且 spec 空，理由串区分两路）+8 红测；常量三枚落 ScheduleRules（CLARIFY_STALE_DAYS=14/HIGH_RESISTANCE_MIN=180——SSOT 原无定值，B11 拍板同轮补）。教训：patchRow 自动刷 updated_at=nowMs——测试回写超龄须 patch 之后再写（两红测首跑即此因，红→绿）
-- [2026-12-27] [变更]: B11 切片4 digest 区 UI（audit-hardening B11）：文案先入 ui-pages §3.2/§9.3（区标题「今天想聊聊 · N 条」+三型条目文案组，updated 已刷）；三链落地——ScheduleDayData 加 digestItems 字段+DigestItem/DigestKind 类型（loadScheduleDay 仅今日装载三查询）、LeftoverSection 同区升级（digest 分节+三型各异文案与动作钮：孤儿「恢复」/悬空「去排程」/需澄清「去澄清」）、TodayViewModel 加 restoreOrphan（UpdatePlan archived=false 复用既有命令通道）、SchedulePage/DayView 透传 onOpenPlanDetail 至壳层 PlanDetail 路由。红测暴露跨域双计缺陷：既无排期又超龄还有未答项的计划同时入孤儿+需澄清两域（一计划双条目）——补域间互斥规则（有子树归悬空域、有未答项归需澄清域）并同步修正切片1红测预期；另修 K2 违例（Spacer 裸 0.dp）。验证：arch-guard 8 条全过 + gradlew test 全绿（dogfood/prod 双 flavor）
-- [2026-12-29] [变更]: 物理挤压自动 reflow 挂接（#2 拍板 A+B 双判/填充率红线 60%/单钮整体回滚）：ScheduleOpsHandler.reflowSqueeze（A 总量超预算 或 B focus 块撞 AI 可动块→三级阻尼贪心 spark 优先 melted/庆祝豁免/单事务落库/data.undo 预像）+ restoreReflow 逐块 CAS 还原（版本漂移整单拒）；ScheduleCommand.RestoreReflow+ReflowRestoreSpec（human-only 不进工具面）+ codec + SUPPORTED_OPS；CommandHandler.execute 挤压挂接（place/shift 成功后判定，shift 窗口从落库快照取）；TodayViewModel UiEvent.actionUndoReflow 通道 + blockShift/newBlockSubmit 读 result 发中性摘要+撤销钮；壳层 SnackBar 动作分发。关键修复：事务内禁 repo 重入读——blockConflict 的 blockById 在 DbWriteQueue 单线程事务持锁时再入即死锁（restoreReflow 撤销预像跨写可达），改抛纯 ActionException 整体回滚；panic_clear 同 pattern 两处现不可达（目标块紧邻事务前读取+写队列串行）暂不动，已记 lesson 待裁决
-- [2026-12-29] [验证]: arch-guard 8 条 + ./gradlew test → 全绿（ReflowSqueezeTest 10/10 含双判/阻尼/undo/CAS/legacy/挂接；:core:mcp McpPromptsTest 与黄金向量零波及；:app 双 flavor 单测过）
-- [2026-12-29] [变更]: panic_clear 死锁收口（用户拍板「要」）：blockConflict 由事务内重入 repo.blockById 取 latest 快照的 suspend 函数改纯函数（去 data.latest——panic_clear/restoreReflow 均 human-only 无 AI 消费面，hint 保留重试指引），panic_clear 两处调用点原样保留即安全；restoreReflow 内联纯异常不变
-- [2026-12-29] [验证]: arch-guard + ./gradlew test → 全绿（PanicReflowTest panic_clear 成功路径与校验拒不受影响；ReflowSqueezeTest 10/10；全模块过）

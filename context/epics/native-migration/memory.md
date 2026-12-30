@@ -2,8 +2,9 @@
 dev-loop: memory
 format: v1
 epic: native-migration
-total-merged: 17
-last-merge: 2026-11-17
+total-merged: 32
+last-merge: 2026-12-30
+state: maintenance
 ---
 
 # native-migration
@@ -27,6 +28,8 @@ last-merge: 2026-11-17
 - 第四轮拍板（2026-11-11，§10 决定 7 = 原生工程地基五项）：① **不引入 Room**（既有 sqflite 库无 `room_master_table`，`identity_hash` 校验首启即崩）→ 存储走 `SQLiteOpenHelper`/SQLDelight，**64 位列强制 `Long`**（毫秒时间戳约 1.76e12，必然溢出 `Int`）；② **纯 Manual DI**（`AppContainer` 单例，禁 Hilt/Koin/手写 Factory 混用，ViewModel 禁无参默认构造，禁 Composable 内 new 单例）；③ **类型安全路由**（`@Serializable` sealed 目的地，浮层族不进 NavHost，返回结果走 `SavedStateHandle`，**当前无 DeepLink 需求不预建基建**）；④ **后台服务规格**（`foregroundServiceType` + `POST_NOTIFICATIONS` + `SCHEDULE_EXACT_ALARM` + 电池白名单引导，**Android 15 `dataSync` 6 小时配额 → 长期 MCP 服务不得选 dataSync**，改 `specialUse`/`connectedDevice`，保留 Doze 持 CPU+Wi-Fi 锁结论）；⑤ **启动时序分层**（`Application.onCreate()` 只做 Core，UI 推迟到首个 Activity，守死 5s ready 预算，延续 §11「`mcp_binder_entrypoint` 独立装配不经 `AppServices`」）
 - 执行定位（2026-11-11 第六轮）：迁移按 **Spec-Driven Refactoring** 执行——非逐行直译、非推倒重来。开刀区 = 状态流转（只读 `StateFlow` + 禁反向拉取）、设计系统组件化、并发事务调度（写=单写队列 / IO=网络与磁盘读 / Default=纯计算与加密，禁 `GlobalScope`）、时钟**触发**层（计算层本已纯函数）、对象图与路由；禁飞区 = 契约六类语义 + `StGesture` 阈值与 `StMotion` 曲线 + 64 位列语义 + Schema 与 7 段幂等迁移史（越界改动不报错但静默失配）。落 §1 对照表 + §9.1.2 禁飞区条目，**成本不变**（277–412，本轮零新增工程量）
 - 第五轮拍板（2026-11-11，§10 决定 8 + 新增 §11 Day-2 规范）：**Release 是唯一发布质量代表**（R8 全开；AIDL `com.zzh.goodhub.mcp.**` / protobuf 消息 / BouncyCastle Provider / 序列化实体四条 keep 显式配死——实测 `goodhub-mcp-plugin-core` 三个版本 AAR **无 consumer rules**，缺陷在 SDK 仓；基线回归与跨端调用一律用 Release 包）；**三层模块图** `:core:tokens` → `:core:model`（含存储接口，**必须 pure JVM**，否则纯逻辑测试移植版只能跑仪器测试）→ `:app`（SQLite 实现 + Compose + 平台层 + AIDL）；**异常与日志纪律**（`SupervisorJob` + 统一 handler；全局 handler 只记录不防崩；Composable 内禁裸 `CoroutineScope`；可预期异常降级为**机器可读拒绝码**（属契约）；Release 禁出日程正文 / 命令载荷 / 密钥材料）；**设计系统三层**（令牌 → `ShiguangTheme` → `Shiguang*` 原语组件，组件是**丢失点的一次性修复**，新页面自动继承合规；组件库是收敛产物，不得反向成为生成通道输入）；**Day-2 四步流水线**（Domain 纯函数 → Data 只读 StateFlow + 单写队列 → UI 状态提升 + 原语组件 → 视觉与交互对拍，四道机械门禁卡口）；**§11.2 黄金向量来源变更**——`P5` 后 Dart 侧退场，期望值只能人工构造，对拍退化为「Kotlin 实现 vs 人工期望值」，新命令期望值须人工审阅签字后方可进 `test/golden/`
+
+- [2026-11-18] Day-2 UI 走查定版（多轮收口）：底部导航栏定版 72dp 图标+文字标签（选中态着色无药丸、双层悬于手势带上方）、清单/协同族子路由归属所属 Tab 修残留（带参路由 hasRoute 判定）、新增导航过渡档 220ms ease-out 交叉淡入淡出（StMotion.navTransitionMs）；根因坑=壳层 content 双扣手势带（Scaffold bottomBar padding 已含手势带再叠 windowInsetsPadding）。
 
 ## P0 执行基建（2026-11-14）
 
@@ -107,5 +110,5 @@ last-merge: 2026-11-17
 
 
 
-- [断点] 下一步：Day-2 UI 走查定版收官：全屏+左右边距+64dp 图标文字导航栏（双扣手势带已修）+着色选中+隐藏进设置默认关+子路由归族修复，均真机验证；改动未提交待用户指令；release 包待重装
+- [断点] 已完结：P0-P5 全链迁移完工（B3 全量迁移，D29 G2 签字锁定 Dart 绝对只读，Flutter 已物理退役）；20 条域内待办对账 P5 完工实证闭案 11 条/转出真机与功能批 9 条（context/todos.md 2026-12-30）；像素基线设计性等价两组经用户拍板接受判 pass；UNCERTAIN/DEGRADE 标记已由第 22 批消标轮+D29 签字清零
 - [并行] 像素基线采图窗口已前移至 P0 末期–P1：P0 内需定稿「页面 × 状态」枚举范围并确认真机可采（debug 桥 `/debug/screenshot` 端点现成），P2/P3 期间不补采

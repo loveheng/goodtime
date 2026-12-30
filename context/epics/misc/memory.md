@@ -2,8 +2,8 @@
 dev-loop: memory
 format: v1
 epic: misc
-total-merged: 1
-last-merge: 2026-10-10
+total-merged: 2
+last-merge: 2026-12-30
 ---
 
 # misc
@@ -15,6 +15,12 @@ last-merge: 2026-10-10
 - [2026-10-08] UX 三批修缮+结构拆分（§11 台账三行留痕）：一批六项（时间轴回到现在钮/融化附撤销/打卡附撤销 RestoreBlockCommand op=restore_block human-only/AI 建议双钮 ✓采纳✕忽略/周视图列头去前导零/清单空态记一笔 showQuickNoteSheet）；二批结构拆分（设置页目录化拆 Rhythm/Exceptions/Prefs/Mcp 四子页 984→402 行；PlanBackgroundPage、PlanFactsPage 整区迁出；详情页查看/编辑态分离 1003→449 行；R2 违规顺带清零）；三批六项（换乘抽屉显式挑候选/否决原因框 RejectBlockCommand.reason/确认卡滚动坍缩 44dp 胶囊/MCP 未连接卡迁 MCP 子页/放工静默视图补明日概要/清单搜索标题过滤含冷藏池）。终态 165/165 + arch-guard 6/6 + docs-lint 通过。
 - [2026-10-08] 设置入口迁底部第三 Tab（IA 变更，§11 台账行）：AppShell 底部「日程｜清单｜设置」三 Tab，SettingsPage 内嵌 Tab 页，AppBar 右上角设置钮退役；快记 FAB 两内容 Tab 常驻口径不变。
 - [2026-10-10] shiguang MCP 桌面桥接入 ~/.atomcode/mcp.json（node stdio-bridge.mjs + SHIGUANG_URL/TOKEN，LAN 192.168.1.40:8765 直连为主、USB adb reverse 兜底）；「周日见面」计划 MCP 全链路排程实战首验通过（先读后排/呼吸律/和平条款/融化重建全流程；终态 13:00-15:30 河南博物院 · 15:45-17:30 紫荆山公园 · 18:00-19:30 鱼库烤鱼）。
+- [2026-11-14] 日程页头部 overflow 修复（真机基线取证）：头部两段式拆分（导航工具行+日期标题行）、仪表盘行紧凑化、徽章/提示 ellipsis；真机基线重采三组，溢出黄纹全消。
+- [2026-11-24] app-debug-bridge 0.5.5 接入（backDispatcherProvider/ComposeSemanticsWalker checked 投影/DebugBridgeNavContract 契约测试 4 例）；页面自动化补缺 walkthrough-pages.py（15 页 30 锚点，--self-test 零真机核对），补缺后自动化 30/30 页面全覆盖。
+- [2026-12-28] settings-dark-surface 深色表面体系：ui-design §1.2 八 token 三级阶梯（ΔL*≥4）+ ShiguangTheme darkColorScheme 全槽接线，全 app 零改动继承；真机走查过，ADR 收敛条件未触发。
+- [2026-12-28→12-29] Tab 切换残影七次拍板史诗收口（历次=覆盖式零 alpha→fastOutSlowIn→navDecelerate 曲线→30%/240ms→按下即切去 ripple→navigateTab 单栈策略）：真因=navigateTab popUpTo+restoreState 使 Nav 2.10.2 判为 pop 致转场异常；终态=单栈+launchSingleTop 纯 push；重叠不变量 overlapGuard() 三选一收口（SEQUENTIAL_FADE 退役）；真机/模拟器慢放连拍逐轮复验。
+- [2026-12-29] MCP prompts 四流程实装（m1 挂账清零）：McpPromptFace 端口+NativePromptFace（playbook 六 SOP 同源装载）+prompts/list·get 分发+initialize 条件 capability+syncPlaybookPrompts 构建期同源。
+- [2026-12-29] #3 系统日历只读投影五切片完工：CalendarProjectionProvider（TTL+静默降级+eventReader seam）→propose 校验硬墙并入（human+pinned confirmed）→get_schedule 搭载（水位线扣减）→拍板三分（非持久字段/按需权限/TTL 复用刷新面）→UI 灰底+📅 角标+权限按需申请。CalendarContract 真实 reader 列语义挂真机轮（UNCERTAIN）。
 
 ## 约定与拍板
 - [2026-10-10] 计划攻略写法约定（拍板「维持设计不变，把 note 写好」）：块级不加备注字段；攻略写计划层——spec=敲定细节 / notes=启动第一步+【块名 @时间】要点分段（一段对一块）/ 长攻略挂背景条目带 applicable_dates；重复任务写稳定版，单次例外靠背景日期挂载。
@@ -26,7 +32,7 @@ last-merge: 2026-10-10
 - [MCP 排程] confirmed 块不能改 label，走融化重建；melted 残块仍占时段（见待办 bug②），重建前须先挪离目标窗口；呼吸律拒 120min 连排，段间留 ≥15min。
 
 ## 待办风险
-- [风险] 两个疑似 bug 待查（全局 todos 已登记）：①adjust_blocks move 仅给 start_min 时块坍缩 5 分钟（19:00-20:30 → 18:00-18:05，应保持时长）②melted 块仍参与 propose_schedule 占用碰撞检查（与「无痕蒸发回愿望池」语义矛盾）。
+- [2026-12-30 闭案] 疑似 bug② melted 挡 propose 碰撞——静态坐实（meltBlock 删行 vs adjustRemove/reflow 留行两套语义）并已修（ProposeHandler 墙过滤排除 melted/archived，对齐跨日 move 口径）；bug① move 仅 start_min 削时长=Dart 逐字语义陷阱，转全局 todos 遗留①实战复验。
 
 ## 断点
-- [断点] 下一步：#3 系统日历只读投影全五切片完工（平台件/校验硬墙/get_schedule 搭载/UI 灰底/收尾）——CalendarContract 真实 reader 列语义与 READ_CALENDAR 权限 UI 挂真机轮；misc 积压 9 条（>10 阈值边缘）建议 ::todo-groom
+- [断点] 下一步：misc 无专属施工面：真机批五组验收项与 Q11/多人轨以 context/todos.md misc 节为台账（2026-12-30 清账后）；epic 面仅 recovery-restore 活跃（主菜=真机批）

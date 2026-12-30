@@ -254,3 +254,8 @@ last-merge: none
 
 - 本案的结构性缺口形态是「规范只映射了语义色，没映射表面色」——§1.2 十三项换值全是块渲染语义 token，而页面骨架（卡片/表单/开关/弹层）走的 M3 槽位在深色下面无主。补的不是某个颜色，是「表面」这一整类角色的深色归属。
 - 主题层接线是杠杆点：M3 组件（Card/SegmentedButton/Switch/ListItem/TextField）默认消费 colorScheme 槽位，ShiguangTheme 一处接满 = 全 app 30+ 页面零改动继承——与 ShiguangScaffold「丢失点一次性内建修复，新页面自动继承」同一哲学。
+
+## misc
+
+（misc 兜底节恒为末节——无专属 epic 节的散装拍板/ADR 落此；当前无散装条目，本节为结构占位。）
+

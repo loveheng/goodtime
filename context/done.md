@@ -171,3 +171,18 @@ format: v2
 - [2026-12-30] app_debug_bridge 跨库断裂闭账：P5 后本仓 pubspec.yaml/lib/ 均不存在，前提消失，无需修复 (src: ai, 2026-12-30 核实闭账) (域: misc)
 - [2026-12-30] recovery_vault 换机恢复切片：生产接线落地（登录流身份缺失自动恢复，用户拍板采纳）——全链真机演练移交真机批 (src: ai, epic recovery-restore 2026-12-30) (域: recovery-restore)
 - [2026-12-30] 块绑定说明实体落地：schema v8 plan_notes + blocks.note_id/note_override + MCP 15 工具 + 块浮层展示，SSOT §11 台账行恢复 (src: ai, 2026-10-10 拍板 2026-12-30 施工) (域: recovery-restore)
+- [2026-12-30] 查 adjust_blocks/propose_schedule 两个疑似 bug 闭案：②melted 挡碰撞坐实已修（ProposeHandler 墙过滤排除 melted/archived 对齐跨日 move 口径）；①move 削时长转遗留① (src: ai, 2026-12-30 取证闭案) (域: misc)（人工打勾回收）
+- [2026-12-30] 遗留① move 仅给 start_min 削时长：模拟器 MCP 实战坐实，拍板 A·move 保时长（单端 delta 平移），回归钉 MoveKeepsDurationTest 五例 (src: ai, 2026-12-30 拍板施工) (域: misc)（人工打勾回收）
+- [2026-12-30] MCP 回环写 10s SO_TIMEOUT 闭案：根因=readBody 按字符数读字节长度的体（中文体必挂），HttpTransport 改逐字节读头+按字节读满，回归钉 multiByteUtf8BodyRoundTrips (src: ai, 2026-12-30 模拟器实测修复) (域: misc)（人工打勾回收）
+- [2026-11-11] P1 红线 _async 占位帧+onEvent 终帧切片与错误码语义逐位不变：已固化 SSOT §11+F1 实装（2026-10-17）+防悬挂回归单测 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-11] G1 门判据：原生 MCP 并行调用不触发 -32000——F1 终帧切片根治，goodhub 774 测试含新单测过 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-11] P2 64 位列映射断言：第五轮拍板强制 Long 已实施，全量 test+AndroidSqlStoreDeviceTest 四测绿 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-11] P2 relay 双客户端对拍：P5 后 Dart 客户端退役失效，协议断言由黄金向量对拍承接 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-11] P2 双轨期 SQLite 并发写管控：双轨期随 P5 切包结束；单写队列+busy_timeout 5000 落地 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-15] P5 协同存量重置执行：已随切包落地，重登录/重注册引导在位，发布说明留痕 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-11] P3 后台服务规格：Manifest 实证 specialUse FGS+POST_NOTIFICATIONS+SCHEDULE_EXACT_ALARM 全落 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-11] P4 黄金向量来源切换准备：机制已在用——v8 升级即「人工拍板留痕+钉子测试」先例 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-11] P4 丢失点 #8 边缘手势保留区+PredictiveBack：实证 ShiguangBottomSheet/NavHost/NavMotion 三文件消费 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-11] P4 丢失点 #9 rememberSaveable：audit-hardening B7 落地 8 浮层态 OverlaySavers+SavedStateHandle (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-11] P4 Prompt 模板库三套：P4 时代 AI 施工规程，P5 后 Dart 源删除即失效 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-11-11] P5 dogfood 构建隔离：实证 build-apk --dogfood 独立 applicationId+独立 SQLite (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）

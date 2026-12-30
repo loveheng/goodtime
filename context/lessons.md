@@ -2,8 +2,8 @@
 dev-loop: lessons
 format: v1
 epic: global
-total-merged: 13
-last-merge: 2026-12-27
+total-merged: 18
+last-merge: 2026-12-30
 ---
 
 # lessons
@@ -74,17 +74,16 @@ JVM测试·settle 阻塞求值死锁：现象: 全量 `./gradlew test` 40min+ �
 
 （空——2026-12-27 归并：JVM测试 settle 阻塞求值死锁一条进正文；前次 2026-11-17 归并：Compose宿主主题缺失/debug-bridge-sh 双行拆分/debug-bridge-sh tap_bounds 物理像素口径 三条进正文；前次 2026-11-16：ComposeVmTest/ConscryptEdCurve/RelayBinStale）
 
+mcp-transport·回环 UTF-8 体：现象: MCP 回环中文体写调用回包 10s 被 SO_TIMEOUT 掐断且写不落库（ASCII 体全正常） | 根因: readBody 经 BufferedReader 按字符数读字节长度的体，多字节 UTF-8 字符数<字节数→读到流尾仍欠字符挂死 | 处置: serve/readBody 改字节精确读取（readLineRaw 逐字节读头防预读） | 回归: HttpTransportTest.multiByteUtf8BodyRoundTrips (Ref: recovery-restore)
+
+Kotlin 测试编译·JsonPrimitive.content：现象: 测试编译「Unresolved reference content」指 import 行 | 根因: kotlinx.serialization 的 JsonPrimitive.content 是成员属性（非顶层扩展），import kotlinx.serialization.json.content 解析不到；扩展函数 JsonPrimitive.s()=content 内经 receiver this.content 直接解析无需 import | 处置: 删错误 import，成员属性靠 receiver 作用域解析 | 回归: CalendarProjectionProviderTest 六用例（编译过即绿） (Ref: misc)
+
+DbWriteQueue 死锁：现象: restore_reflow 版本漂移用例 runTest 60s 超时 UncompletedCoroutinesError（非断言失败） | 根因: repo.transaction 持 DbWriteQueue 单线程锁时，事务内调 blockConflict→repo.blockById 重入同一队列——单线程协程分发器再入即挂起（kotlinx Mutex 非重入） | 处置: 事务内禁 repo 重入读，改抛纯 ActionException 让事务整体回滚；panic_clear 同 pattern 两处暂不可达未动 | 回归: ReflowSqueezeTest「restore_reflow 版本漂移整单拒」用例（修复前 60s 超时，修复后即时返回） (Ref: misc)
+
+Gradle 跨根资源：现象: sync 任务 NO-SOURCE 静默空跑→classpath 资源缺失→运行期 error()/测试 NPE | 根因: 本仓 Gradle 根=android/（settings 在 android/ 下），docs/ 在仓库根上一级——rootProject.file 传仓库相对路径解析到 android/ 内不存在路径 | 处置: 跨根引用显式 ../ 层级（rootProject.file ../docs/playbook）+ 注释钉死层级关系 | 回归: McpPromptsTest「内容与 playbook 资源逐字同源」用例（资源缺失即红） (Ref: misc)
+
+Kotlin 块注释嵌套：现象: :core:mcp compileKotlin「Syntax error: Unclosed comment」指向文件末行 | 根因: Kotlin 块注释可嵌套——KDoc 内 glob「docs/playbook/*.md」中 playbook 末尾 / 与 * 构成 /* 开启嵌套注释，外层永不闭合 | 处置: 块注释内禁写含 /* 序列的 glob，改文字表述（「docs/playbook 下六 SOP 文件」） | 回归: compileKotlin 语法闸即时捕获（编译不过即暴露，无静默面） (Ref: misc)
+
 ## 待归并
 
-- [mcp-utf8-body] MCP 回环中文体写调用回包 10s 被 SO_TIMEOUT 掐断且写不落库（ASCII 体全正常） | 根因: readBody 经 BufferedReader 按字符数读字节长度的体，多字节 UTF-8 字符数<字节数→读到流尾仍欠字符挂死 | 处置: serve/readBody 改字节精确读取（readLineRaw 逐字节读头防预读） | 回归: HttpTransportTest.multiByteUtf8BodyRoundTrips (Ref: recovery-restore 模拟器实测 2026-12-30) (Ref: recovery-restore)
-
-- [mcp-loopback-write] MCP 回环写工具回包 10s 被 SO_TIMEOUT 掐断且 DbWriteQueue 写未落库（读/错误路径/settings 写飞快） 根因未定——db-write 线程挂住期间空闲，写协程疑似挂起丢失 专项排障轮处理；未修复前模拟器 MCP 写验证不可用（读面可用） (Ref: recovery-restore)
-
-- [JsonPrimitive内容属性] 现象: 测试编译「Unresolved reference content」指 import 行 | 根因: kotlinx.serialization 的 JsonPrimitive.content 是成员属性（非顶层扩展），import kotlinx.serialization.json.content 解析不到；扩展函数 JsonPrimitive.s()=content 内经 receiver this.content 直接解析无需 import | 处置: 删错误 import，成员属性靠 receiver 作用域解析 | 回归: CalendarProjectionProviderTest 六用例（编译过即绿） (Ref: misc)
-
-- [DBWriteQueue死锁] 现象: restore_reflow 版本漂移用例 runTest 60s 超时 UncompletedCoroutinesError（非断言失败） | 根因: repo.transaction 持 DbWriteQueue 单线程锁时，事务内调 blockConflict→repo.blockById 重入同一队列——单线程协程分发器再入即挂起（kotlinx Mutex 非重入） | 处置: 事务内禁 repo 重入读，改抛纯 ActionException 让事务整体回滚；panic_clear 同 pattern 两处暂不可达未动 | 回归: ReflowSqueezeTest「restore_reflow 版本漂移整单拒」用例（修复前 60s 超时，修复后即时返回） (Ref: misc)
-
-- [Gradle跨根资源] 现象: sync 任务 NO-SOURCE 静默空跑→classpath 资源缺失→运行期 error()/测试 NPE | 根因: 本仓 Gradle 根=android/（settings 在 android/ 下），docs/ 在仓库根上一级——rootProject.file 传仓库相对路径解析到 android/ 内不存在路径 | 处置: 跨根引用显式 ../ 层级（rootProject.file ../docs/playbook）+ 注释钉死层级关系 | 回归: McpPromptsTest「内容与 playbook 资源逐字同源」用例（资源缺失即红） (Ref: misc)
-
-- [Kotlin块注释] 现象: :core:mcp compileKotlin「Syntax error: Unclosed comment」指向文件末行 | 根因: Kotlin 块注释可嵌套——KDoc 内 glob「docs/playbook/*.md」中 playbook 末尾 / 与 * 构成 /* 开启嵌套注释，外层永不闭合 | 处置: 块注释内禁写含 /* 序列的 glob，改文字表述（「docs/playbook 下六 SOP 文件」） | 回归: compileKotlin 语法闸即时捕获（编译不过即暴露，无静默面） (Ref: misc)
 

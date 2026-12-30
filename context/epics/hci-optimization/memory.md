@@ -3,6 +3,8 @@ dev-loop: memory
 format: v1
 epic: hci-optimization
 total-merged: 0
+last-merge: 2026-12-30
+state: maintenance
 ---
 
 # hci-optimization
@@ -17,4 +19,4 @@ total-merged: 0
 - 下一步：真机验收完成：Tab/Push/predictive/reduced-motion 四项逐帧确认通过，底栏隐现因空日程内容不足滚动未触发（环境限制，代码已编译验证）；设备设置已还原。方案实施+验收全部完成，可执行 ::done 收尾
 
 ## 断点
-- [断点] 下一步：等待新子任务（C 方案壳层顶栏恒驻已落地——build+全测+docs-lint 全过，待真机验收转场手感）
+- [断点] 已完结：C 方案壳层顶栏恒驻落地（build+全测+docs-lint 全过），转场手感真机验收转 misc 待办后收口；无未决子任务

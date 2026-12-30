@@ -2,8 +2,9 @@
 dev-loop: memory
 format: v1
 epic: background-context-draft
-total-merged: 0
-last-merge: none
+total-merged: 36
+last-merge: 2026-12-30
+state: maintenance
 ---
 
 - [挂载] docs/design/background-context-draft.md
@@ -38,4 +39,4 @@ last-merge: none
 
 ## 断点
 
-- [断点] **fact 六切片全完工**（1 文档/2 db v4/3 命令层/4 工具面/5 playbook/6 凭证 UI），全部工作区未提交。下一步：①用户验收凭证 UI（真机分享走查：微信分享短信→拾光→挂载 sheet 归属→凭证区「N 条原文待提炼」→AI 提炼→通关卡，金样本 #4 幕）②提交（commit-msg-gate 已过口径）③背景侧真机验收仍挂账。已知边界：get_schedule 搭载窗 3 天上限、`hero_metrics` 微标 96dp 硬截断、🎫 微标仅 booking 类显 badge。
+- [断点] 已完结：fact 六切片全完工提交（2026-10-08），凭证 UI 真机验收转 misc 待办（context/todos.md 2026-12-30）后收口

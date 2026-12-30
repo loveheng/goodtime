@@ -4,6 +4,7 @@ format: v1
 epic: m1
 total-merged: 3
 last-merge: 2026-10-07
+state: maintenance
 ---
 
 - [挂载] docs/design/functional-spec.md
@@ -68,4 +69,4 @@ last-merge: 2026-10-07
 
 - 2026-10-06（清单详情簇后）：flutter analyze 0 issue；flutter test 103/103（新增 test/plan_detail_test.dart）；arch-guard 6/6；docs-lint 过（golden-samples/functional-spec §2/ui-spec §4/README 索引均 2026-10-06）。
 - 2026-10-06（设置编辑器簇后）：flutter analyze 0 issue；flutter test 104/104（新增 test/ui_settings_editor_test.dart，顺带修 ui_theme_test 深位控件先滚后点）；arch-guard 6/6；docs-lint 过。
-- [断点] 下一步：设置页编辑器簇切片已提交（a6abe20）；金样本 #4「云南七天」已备（docs/design/golden-samples.md，含走查脚本与实现差异表）；功能完备性对账剩余：MCP prompts 实装、bonsoir 升级；后续：用户自 build-apk --install 刷新真机包 → 人工侧验收（真机四天型走查+手势体感+金样本 #4 评审；桌面 AI 全链路 MCP token 在设置页；mDNS 发现+日历投影实证挂真机轮）
+- [断点] 已完结：M1 行走骨架全数落地：功能面清单清零，MCP prompts 挂账 2026-12-29 经 NativePromptFace 实装清零（misc devlog 留痕），Flutter 时代收口完成

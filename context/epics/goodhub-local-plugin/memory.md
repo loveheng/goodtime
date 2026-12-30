@@ -1,10 +1,13 @@
 ---
-dev-loop: epic-memory
+dev-loop: memory
 format: v1
 epic: goodhub-local-plugin
+total-merged: 3
+last-merge: 2026-12-30
 status: active
 pairs_with: "goodshare:goodhub-local-plugin（原始范本，只读不跨改）"
 related: "online（执行 epic，Step 1 接缝配方在 online/memory.md）"
+state: maintenance
 ---
 
 # 🔗 shiguang × goodhub-local-plugin 绑定域（Binder 嵌入对接）
@@ -68,3 +71,6 @@ related: "online（执行 epic，Step 1 接缝配方在 online/memory.md）"
   历史写法——彼时 goodhub 尚未拆仓；现 AIDL 契约源已改为 goodhub-mcp-sdk 仓 :contract，shiguang
   经 plugin-core 坐标消费，不再手抄（G7 清偿的核对对象同步更新）。验证：assembleDebug
   BUILD SUCCESSFUL + flutter analyze 0 issue；真机联调/e2e 由用户在同机执行。
+
+## 断点
+- [断点] 已完结：绑定评估域使命完成：G1-G7 修正全部被 online epic 吸收执行，官方 SDK 迁移 2026-10-20 落账，无未决项
