@@ -154,6 +154,15 @@ fun signalFromPayload(
             slotId = slotId ?: stepId,
             preference = prefFromPayload(strOrNull(payload["preference"])),
         )
+        // ADD_SLOT=包级候选事件（无 step_id）：slot_id 必须入 Signal——原落 else 分支
+        // 丢弃 slotId，FSM handler 按 null 静默跳过，ADD_SLOT 在回放管线恒无效。
+        ActionType.ADD_SLOT -> Signal(
+            action = Action.valueOf(action.name),
+            sender = senderId,
+            seq = seqId,
+            serverAtMs = serverAtMs,
+            slotId = slotId,
+        )
         ActionType.PATCH_TIME, ActionType.MAKE_OPTIONAL, ActionType.PRUNE, ActionType.REOPEN -> Signal(
             action = Action.valueOf(action.name),
             sender = senderId,

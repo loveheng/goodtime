@@ -182,6 +182,28 @@ class CollabReplayTest {
     }
 
     @Test
+    fun consensusAddSlotDuplicateSkipped() = runTest {
+        val events = listOf(
+            ev(
+                1, "PROPOSE",
+                buildJsonObject {
+                    put("proposal_type", "CONSENSUS")
+                    putJsonArray("initial_slots") { add("slot-a") }
+                    put("quorum", 2)
+                    putJsonArray("participants") { add("u1"); add("u2") }
+                    put("expires_at_ms", 999)
+                },
+                senderId = "u1",
+            ),
+            // D28 拍板⑥ Day-2 去重：重复 slotId 静默跳过（防票数被同 id 候选摊薄）
+            ev(2, "ADD_SLOT", buildJsonObject { put("slot_id", "slot-a") }, senderId = "u2"),
+            ev(3, "ADD_SLOT", buildJsonObject { put("slot_id", "slot-b") }, senderId = "u2"),
+        )
+        val state = replayBundle(events, { _, _ -> K }, bundleId = "b-dedup")
+        assertEquals(listOf("slot-a", "slot-b"), state.candidateSlots)
+    }
+
+    @Test
     fun missingKeyHalfBlindSkip() = runTest {
         val events = listOf(
             ev(
