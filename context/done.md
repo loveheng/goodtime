@@ -189,3 +189,6 @@ format: v2
 - [2026-12-30] D28 拍板⑥ Consensus ADD_SLOT 重复候选去重闭案：FSM 去重已在（P5 收官 1d01617 随 Day-2 治理落地），补去重回归钉 CollabReplayTest.consensusAddSlotDuplicateSkipped 时抓出真缺陷——signalFromPayload 无 ADD_SLOT 分支落 else 丢 slotId，ADD_SLOT 在 Kotlin 回放管线恒静默无效；补显式分支携带 slotId 修复，arch-guard+全量 test 绿 (src: ai, 2026-12-30 切片施工) (域: native-migration)
 - [2026-12-30] P0 时间基准 DST 跳变+时区骤变两点销项：rules.dst_timezone_defer 清偿——ScheduleDayDstTimezoneTest 八钉（java.time.ZonedDateTime 构造 2026-03-08 春跳/11-01 秋回/上海→UTC 骤变，作息日壁钟语义不变量），arch-guard+全量 test 绿 (src: ai, 2026-12-30 切片施工) (域: native-migration)
 - [2026-12-30] Q11 图片凭证接入拍板：暂缓不接（凭证维持纯文本分享入口），未来立项=独立小切片+深度 1 起步；选型建议留档=ML Kit 中文 bundled，thin/云 OCR 排除，端侧多模态 LLM 远期——fact-user-relay-draft 三处回写+decisions.md misc 节 (src: 用户, 2026-12-30 拍板) (域: misc)
+- [2026-12-30] (misc) hci-optimization 收口移交：C 方案壳层顶栏恒驻转场手感真机验收（代码已落地，build+全测+docs-lint 全过） (src: ai, hci ::done 收口移交 2026-12-30) (域: misc)
+- [2026-12-30] (misc) 深色表面体系真机走查：暗色下设置页卡片阶梯 ΔL* 可辨性 + 开关/SegmentedButton 选中态（brandBright #7986CB）对比度 + 弹层 surfaceSheet 浮档——收敛条件=阶梯仍不足或色相偏移不可接受则只回炉 token 值不回炉结构（ADR=settings-dark-surface） (src: ai, settings-dark-surface 轮 2026-12-28) (域: misc)
+- [2026-12-30] (misc) background-context-draft 收口移交：凭证 UI 真机验收走查（微信分享短信→拾光→挂载 sheet 归属→凭证区「N 条原文待提炼」→AI 提炼→通关卡，金样本 #4 幕）——fact 六切片 2026-10-08 已全部完工提交，仅剩此项 (src: ai, BCD ::done 收口移交 2026-12-30) (域: misc)

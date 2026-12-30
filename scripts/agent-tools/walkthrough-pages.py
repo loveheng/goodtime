@@ -216,10 +216,10 @@ class Walkthrough:
         self.results.append({"step": name, "action": "assert", "ok": cond, "detail": detail})
         print(f"  [{'✓' if cond else '✗'}] {name}" + (f" — {detail}" if detail and not cond else ""))
 
-    def page(self, name: str, cond: bool):
+    def page(self, name: str, cond: bool, detail: str = ""):
         if cond:
             self.pages_seen.add(name)
-        self.check(f"页面 {name} 可达+文案", cond)
+        self.check(f"页面 {name} 可达+文案", cond, detail)
 
     def shot(self, name: str):
         try:
@@ -288,6 +288,7 @@ class Walkthrough:
         self.page("quick_note_fab", quick)
         self.shot("02_quick_note_fab")
         self.b.action("back", {})
+        time.sleep(0.8)  # 等抽屉关闭动画落定，避免 tap_node 命中过渡态
 
         # ③ global_action_sheet（唤起+两段式确认取消，不执行）
         self.tap("遇到突发情况？")

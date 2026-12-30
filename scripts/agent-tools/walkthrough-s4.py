@@ -144,15 +144,23 @@ class S4Walkthrough:
         return False
 
     def block_bounds(self) -> list[float] | None:
-        """播种块的语义 bounds=[left,top,width,height]（窗口坐标 px）。"""
+        """时间轴块卡语义 bounds=[left,top,width,height]（窗口坐标 px）。
+
+        顶部「进行中」进度 chip 与时间轴块卡同名（不可点击、高约 57px），
+        仅取可点击且高≥100px 的时间轴块卡，避免注入点落在 chip 上触发翻页。
+        """
         r = self.b.action("ui_contains", {"text": BLOCK_LABEL})
-        nodes = (r.get("result", r).get("nodes") or [])
-        if not nodes:
+        res = r.get("result", r)
+        nodes = res.get("nodes") or res.get("candidates") or []
+        cands = [
+            n for n in nodes
+            if n.get("clickable")
+            and isinstance(n.get("bounds"), list) and len(n["bounds"]) >= 4
+            and float(n["bounds"][3]) >= 100
+        ]
+        if not cands:
             return None
-        b = nodes[0].get("bounds")
-        if isinstance(b, list) and len(b) >= 4 and float(b[2]) > 0:
-            return [float(x) for x in b[:4]]
-        return None
+        return [float(x) for x in cands[0]["bounds"][:4]]
 
     def inject(self, case: str, x: float, y: float, dx: float, dy: float,
                hold_ms: int, steps: int, interval_ms: int, shot_name: str):

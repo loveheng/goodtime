@@ -5,7 +5,7 @@ updated: 2026-12-30
 
 # 拾光 · 评估补强开发计划（audit-hardening）
 
-> 来源：2026-12-27 全项目评估（代码/功能/文档三面盘点，30 项发现）。本档承载批次划分理由与验收口径；行动项明细（file:line 逐条证据）唯一事实源 = `context/epics/audit-hardening/todos.md`，本档不复制任务拆解。
+> 来源：2026-12-27 全项目评估（代码/功能/文档三面盘点，30 项发现）。本档承载批次划分理由与验收口径；行动项明细（file:line 逐条证据）唯一事实源 = `context/archive/audit-hardening/todos.md`（epic 已归档），本档不复制任务拆解。
 
 ## 1. 问题基线
 

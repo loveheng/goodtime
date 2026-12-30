@@ -88,6 +88,47 @@ class Bridge:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode())
 
+    def ui_tree(self) -> dict:
+        req = urllib.request.Request(
+            f"{self.base}/debug/ui-tree",
+            headers={"Authorization": f"Bearer {self.token}"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode())
+
+    def has_clickable(self, substr: str) -> bool:
+        for n in self.ui_tree().get("nodes", []):
+            if n.get("clickable") and substr in " ".join(str(n.get(k) or "") for k in ("text", "label", "key")):
+                return True
+        return False
+
+    def tap_clickable(self, substr: str, prefer_last: bool = False) -> bool:
+        """按语义树命中含 substr 的可点击节点并按 bounds 中心点点击。
+
+        解决块卡片 text 带时间前缀（如「12:40 浮层走查块」）、tap_node 精确匹配
+        误中不可点击文本标签的问题（tap_node 落无 OnClick 合并节点同族）。
+        prefer_last=True 用于 ModalBottomSheet（独立 dialog 窗口节点排在 activity 之后，
+        与背景页存在同名列表项时取末位才是浮层内目标）。
+        """
+        hits = []
+        for n in self.ui_tree().get("nodes", []):
+            if not n.get("clickable"):
+                continue
+            hay = " ".join(str(n.get(k) or "") for k in ("text", "label", "key"))
+            if substr in hay and n.get("bounds") and len(n["bounds"]) == 4:
+                hits.append(n)
+        if not hits:
+            return False
+        node = hits[-1] if prefer_last else hits[0]
+        if prefer_last:
+            # 同名节点二义（dialog 与背景页）无法靠 key 区分，按末位 bounds 坐标点
+            b = node["bounds"]
+            cx, cy = float(b[0]) + float(b[2]) / 2, float(b[1]) + float(b[3]) / 2
+            self._sh("shell", "input", "tap", str(int(cx)), str(int(cy)))
+        else:
+            self.action("tap_node", {"key": node.get("key") or node.get("text") or substr})
+        return True
+
     def screenshot(self, path: Path) -> Path:
         req = urllib.request.Request(
             f"{self.base}/debug/screenshot",
@@ -207,6 +248,10 @@ class Walkthrough:
         self.check("④PlanDetail 导航", ok)
         self.shot("04_plan_detail")
         self.b.action("tap_node", {"text": "随行凭证"})
+        # 出生确认契约（切片 6）：分享入册=raw 凭证，随行凭证页先聚合「N 条原文待提炼」，点开才见 FactCard
+        raw_card = self.wait_ui("条原文待提炼", timeout_s=10)
+        if raw_card:
+            self.b.action("tap_node", {"text": "1 条原文待提炼"})
         ok = self.wait_ui(TICKET_TITLE, timeout_s=10)
         self.check("④凭证子页 FactCard", ok)
         self.shot("05_plan_facts")
@@ -239,7 +284,7 @@ class Walkthrough:
         self.check("⑤长按改挂 sheet", ok)
         self.shot("08_remount_sheet")
         if ok:
-            self.b.action("tap_node", {"text": PLAN_TITLE})
+            self.b.tap_clickable(PLAN_TITLE, prefer_last=True)
             ok2 = self.wait_true(
                 lambda: any(r.get("plan_id") not in (None, "null") for r in self.artifact_rows(NOTICE_TITLE)),
                 timeout_s=10,
@@ -256,17 +301,20 @@ class Walkthrough:
         r = self.act("block_seed", {"label": BLOCK_LABEL, "date": biz_day.isoformat(), "start_min": bs, "end_min": min(1440, bs + 60)}, step="⑥块播种")
         self.b.action("navigate", {"page": "today"})
         self.wait_ui("日程", timeout_s=8)
-        self.b.action("tap_node", {"text": BLOCK_LABEL})
+        # 时间轴块卡片由 revision 异步装配，先轮询其可点击节点到位再点，避免命中过渡态
+        self.wait_true(lambda: self.b.has_clickable(BLOCK_LABEL), timeout_s=12)
+        self.b.tap_clickable(BLOCK_LABEL)
         ok = self.wait_ui("已确认", timeout_s=10)
         self.check("⑥块弹层唤起（状态行）", ok)
         self.shot("09_block_sheet")
         ok = self.wait_ui("打卡", timeout_s=6)
         self.check("⑥confirmed 键区（打卡/心流/改时间）", ok)
         self.b.action("tap_node", {"text": "打卡"})
-        ok = self.wait_ui("已完成", timeout_s=10)
-        self.check("⑥打卡→done 只读", ok)
+        # 设计清单 block_sheet.md §反馈形式：tick 成功 = pop sheet + 5s 附「撤销」SnackBar
+        # （done 只读文案属重开弹层态，打卡当场弹层已 pop，故以撤销 SnackBar 为完成实证）
+        ok = self.wait_ui("撤销", timeout_s=10)
+        self.check("⑥打卡→pop sheet + 撤销 SnackBar", ok)
         self.shot("10_block_done")
-        self.b.action("tap_node", {"text": "打卡"})  # 弹层应已 pop——空拍兜底
         time.sleep(1)
 
         # ⑦ 新建事项双通道（空态入口→新建 label→静默落账）

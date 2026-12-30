@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-17
+updated: 2026-12-30
 ---
 
 # 拾光转原生 Android：评估与迁移方案
@@ -355,7 +355,7 @@ A 类是本项目相对通用案例的最大优势：`StScale.dpPerMinute = 1.0`
 | 内部里程碑构建 | 单人项目的阶段正反馈用内部 dogfood 包：独立 `applicationId`（如 `app.shiguang.shiguang.dogfood`）+ 独立 SQLite 文件，**严禁与正式环境库共写**（R3） |
 | 测试形态 | 黄金向量 = 双实现共用；Dart 侧保留作为迁移期回归基准与 relay 契约参考实现，**保留至 `P5` 前夜**（§10 决定 2），`P5` 后随 Dart 侧一并退场 |
 | 门禁 | 迁移期沿用现有四道（`arch-guard` / `analyze` / `test` / `e2e-check`），Kotlin 侧对应补齐 lint + 单测 + 仪器测试；goodhub 契约变更走跨仓评审（R5） |
-| 文档 | 迁移相关的设计拍板回 schedule-app.md §11 拍板台账留痕；过程态（进度、对拍日志、缺陷）入 epic devlog，不进 `docs/`；任务台账 `context/epics/native-migration/todos.md` 按**阶段前缀**（`P0｜`–`P5｜`）组织并按阶段排序，执行时按阶段取用，避免提前进入后续阶段的实现项 |
+| 文档 | 迁移相关的设计拍板回 schedule-app.md §11 拍板台账留痕；过程态（进度、对拍日志、缺陷）入 epic devlog，不进 `docs/`；任务台账 `context/archive/native-migration/todos.md` 按**阶段前缀**（`P0｜`–`P5｜`）组织并按阶段排序，执行时按阶段取用，避免提前进入后续阶段的实现项 |
 | AI 施工护栏 | 人机分工与机械防线见 §9.1（两通道输入 / 禁止清单 / Kotlin 侧双层护栏 / 像素 diff 规格 / 边界向量语义评审闸门） |
 | 存储与既有库兼容 | **不引入 Room**——Room 打开既有 sqflite 库时会校验内置 `room_master_table` 的 `identity_hash`，旧库无此表 → 首启即抛 `IllegalStateException` 崩溃；存储实现走 `SQLiteOpenHelper` 或 SQLDelight，沿用 `lib/data/` 的三层形态（storage 抽象 / repository / db）。若未来仍要用 Room，必须提供无损校验迁移并显式注入匹配当前 schema 的 `room_master_table`，schema 一变即须同步。**所有 64 位列强制 Kotlin `Long`**：`created_at` / `updated_at` / `expires_at` / `seq` 等为毫秒级，当前值约 1.76e12，**必然**溢出 `Int`（上限 2.147e9）——Dart `int` 是 64 位有符号，映射必须对等 |
 | 对象图与 DI | **纯手写 Manual DI**：`AppContainer` 单例在 `Application.onCreate()` 构造，UI 侧只取引用；ViewModel 一律经统一 `Factory` 接入 `Repository` 与 `CommandHandler`，**禁止无参默认构造**，禁止在 Composable 内 `new` 单例；**禁止引入 Hilt**（kapt/ksp 注解处理与代码生成负担）与多套 DI 混用；容器必须在无 UI 进程可独立构造（与「启动时序隔离」同构）。**状态流转终态**：`Repository` 对外只暴露只读 `StateFlow`，ViewModel 单一输入 `UiEvent` → 单一输出不可变 `UiState`，Composable 为纯函数；禁「事件回调里再查一次 repo」的反向拉取式 API |

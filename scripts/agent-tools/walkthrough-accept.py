@@ -85,6 +85,46 @@ class Bridge:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode())
 
+    def ui_tree(self) -> dict:
+        req = urllib.request.Request(
+            f"{self.base}/debug/ui-tree", headers={"Authorization": f"Bearer {self.token}"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode())
+
+    def has_clickable(self, substr: str, min_height: float = 0) -> bool:
+        for n in self.ui_tree().get("nodes", []):
+            if not n.get("clickable"):
+                continue
+            hay = " ".join(str(n.get(k) or "") for k in ("text", "label", "key"))
+            b = n.get("bounds") or []
+            if substr in hay and len(b) >= 4 and float(b[3]) >= min_height:
+                return True
+        return False
+
+    def wait_clickable(self, substr: str, min_height: float = 0, timeout_s: float = 12) -> bool:
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            if self.has_clickable(substr, min_height):
+                return True
+            time.sleep(0.8)
+        return False
+
+    def tap_clickable(self, substr: str, min_height: float = 0) -> bool:
+        """按语义树命中含 substr 的可点击节点，按 key 走 semantics 点击。
+
+        块卡片 text 带时间前缀（如「10:00 验收走查块」），tap_node 精确 text
+        会误中不可点击文本标签；min_height 可排除顶部进度 chip 等矮节点。
+        """
+        for n in self.ui_tree().get("nodes", []):
+            if not n.get("clickable"):
+                continue
+            hay = " ".join(str(n.get(k) or "") for k in ("text", "label", "key"))
+            b = n.get("bounds") or []
+            if substr in hay and len(b) >= 4 and float(b[3]) >= min_height:
+                resp = self.action("tap_node", {"key": n.get("key") or substr})
+                return bool(resp.get("result", resp).get("ok"))
+        return False
+
     def back(self) -> None:
         self._sh("shell", "input", "keyevent", "4")
 
@@ -130,7 +170,8 @@ class Walkthrough:
         print("— ① 逐层返回链 —")
         self.b.action("navigate", {"page": "today"})
         self.wait_ui("日程", timeout_s=8)
-        self.b.action("tap_node", {"text": BLOCK_LABEL})
+        self.b.wait_clickable(BLOCK_LABEL, min_height=100, timeout_s=12)
+        self.b.tap_clickable(BLOCK_LABEL, min_height=100)
         ok = self.wait_ui("已确认", timeout_s=10)
         self.check("①块弹层唤起", ok)
         pid_before = self.b.pid
