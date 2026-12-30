@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-10-24
+updated: 2026-12-30
 ---
 
 # 事实挂载 · 用户/好友体系 · 外部盲中继 — 设计草案
@@ -184,7 +184,7 @@ flowchart TD
 | 手机快记粘贴 | 复制短信 → 快记 FAB 整段粘贴 → title 原样落库 → 下一轮桌面 AI `list_plans` 见长文本 → 消化：改短标题、原文进 raw_text、要素进槽位；**事实类消化完成后同轮归档原快记 plan**（防长文本孤岛残留，§8 约定 2） | **零成本旁路**（title 字段语义本就「原样保留」，零新 UI） |
 | 系统分享（仅文本） | 外部 app 分享面板选「拾光」（`ACTION_SEND text/plain`）→ 挂载 sheet → 见 §1.7 | 分享直达，AI 不在场 |
 
-**图片边界（诚实声明）**：MVP 只接 text/plain——intent-filter 不声明 image 类型，截图在系统分享面板里根本不出现「拾光」目标，从源头杜绝「接进来却读不了」的半成品体验。将来接入候选=端侧 OCR 取字（机械动作，不违反零端侧 LLM——取字是机械的，**解释**仍只归桌面 AI）→ 文本进既有管道；接入深度与时机见 §7-Q11。
+**图片边界（诚实声明）**：MVP 只接 text/plain——intent-filter 不声明 image 类型，截图在系统分享面板里根本不出现「拾光」目标，从源头杜绝「接进来却读不了」的半成品体验。将来接入候选=端侧 OCR 取字（机械动作，不违反零端侧 LLM——取字是机械的，**解释**仍只归桌面 AI）→ 文本进既有管道；接入深度与时机见 §7-Q11。**Q11 已拍板（2026-12-30 用户）：暂缓不接，凭证维持纯文本分享入口；未来立项形态=独立小切片、深度 1 起步（ACTION_SEND image/* → 端侧 OCR 取字 → raw 出生走既有挂载 sheet）；选型建议留档=ML Kit Text Recognition v2 中文 bundled（离线零回传、不依赖 Play Services、APK +20–30MB），thin（GMS 依赖）与云 OCR（违本地优先+无遥测）已排除，端侧多模态 LLM 远期随 LiteRT-LM 构型重评。**
 
 **AI 消费（防上下文膨胀纪律）**：`get_schedule` 返回体搭载凭证摘要（category/title/badge/最早 deadline_min，≈100 token/日，照天气投影搭载模式——propose 前必读使硬约束自动到达 AI 视线）；**搭载窗口对齐实际返回视窗（2026-10-07 定稿修正——原固定「当日+次日」会让远期硬约束全盲：周三排周五到周日，days=3 拿得到日程却拿不到周五车票凭证）**：无参=当日+次日、`days=N` 时 N 天全窗搭载；**已知边界**：视窗硬上限 3 天（schedule-app 工具面拍板），视窗外结构化凭证 AI 无读通道——晨间 propose 每日节奏下当日凭证当日达，主流程自洽，「提前多日整段排行程」的远期咨询记为已知边界，必要时 V1.5 挂账；`list_plans` 快照带 state=raw 计数+摘要。**边界补全（2026-10-08 拍板，MCP 端到端实测发现的盲区提前落地）**：`get_schedule` 返回体追加 `upcoming_facts`——视窗末日之后 ~14 天内的 structured 凭证按最早锚 date 升序投影 `date/title/deadline_min/plan_title` 四个轻量字段（不带锚数组/constraints，防上下文膨胀，与 list_plans「归档冷数据不拉」同原则）；AI 对 upcoming_facts 行程做规划时，锚点时间为硬约束（propose 的跨日红线校验二步走不变，MVP 仍靠 AI 自觉避开）。多计划同日时，凭证摘要与背景同款**按计划分组注入**（背景草案 §4 分区装配）。凭证全文只进 UI，不进 AI 上下文。
 
@@ -501,7 +501,7 @@ GET  /v1/vault/envelopes?since_version=  换机冷启动一次性拉取该用户
 
 本地轨：
 
-- **Q11 ❓** 图片凭证接入（端侧 OCR 取字 → 文本进既有管道，`attachments` 列预留，零迁移；OCR 引擎选型与批次待拍板）。**不搭车多人轨，单列 pending。**
+- **Q11 ✅** 图片凭证接入（端侧 OCR 取字 → 文本进既有管道，`attachments` 列预留，零迁移）。**已拍板 2026-12-30：暂缓不接**——未来立项=独立小切片、深度 1 起步；选型建议留档见「图片边界」段。**不搭车多人轨，单列 pending。**
 
 ### §7.1 拍板补充（2026-10-09 工程防线 + 落地锚点）
 
@@ -532,7 +532,7 @@ GET  /v1/vault/envelopes?since_version=  换机冷启动一次性拉取该用户
 | 5 | playbook | ✅ | `docs/playbook/facts.md`（三刀路由 + 消化 raw SOP + 快记收尾 + 改签 SOP + 提案反哺 + verbal 三去向） |
 | 6 | UI | ✅ | `ACTION_SEND text/plain`（Manifest + MainActivity）→ raw 入册 → 挂载 sheet（未归属常驻组）／ 计划列表页「N 条未归属凭证」提示行 + 管理面板／ 计划详情凭证区（随二批 UX 拆为 `PlanFactsPage` 子页）／ 块浮层嵌通关卡／ 🎫 时间轴微标／ `voucherSurface` token |
 | 7 | 分期二：临场通关条 | ❌ **未开工** | 判据与公式已裁决（§9.1/§9.4），等排期 |
-| 8 | V1.5：硬红线 / OCR / 去重 | ❌ **未开工** | 红线四项已裁决（§9.2/§9.3）；OCR=Q11 待拍板；去重=多人轨 |
+| 8 | V1.5：硬红线 / OCR / 去重 | ❌ **未开工** | 红线四项已裁决（§9.2/§9.3）；OCR=Q11 已拍板暂缓（2026-12-30）；去重=多人轨 |
 
 **剩余真待办清单（2026-10-08 核定）**：
 
@@ -540,7 +540,7 @@ GET  /v1/vault/envelopes?since_version=  换机冷启动一次性拉取该用户
 |---|---|---|
 | 分期二 | 临场通关条（组件 + 层序 + 折叠 + 跳转 + `role` 枚举化 + 120/30 常量） | §9.1 / §9.4 |
 | V1.5 | 硬红线机械校验（`rule_scope` 必填 + 派生失活 + 子树校验 + `rejected_by_facts` + human 角标） | §9.2 / §9.3 |
-| V1.5 | OCR 图片接入 | Q11 ❓ 待拍板 |
+| V1.5 | OCR 图片接入 | Q11 ✅ 已拍板暂缓（2026-12-30，未来独立小切片+深度1） |
 | 多人轨 | 去重（重复/冲突/互补） | §3–§6 |
 | 回改 | 多 span 重叠度贪心比对（`fact_sheet.dart`） | §9.5-5 |
 | 回改 | raw→structured 严进 `category`+`source_kind` 必填（`command_handler.dart`） | §9.5-7 |

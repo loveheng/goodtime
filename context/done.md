@@ -186,3 +186,6 @@ format: v2
 - [2026-11-11] P4 丢失点 #9 rememberSaveable：audit-hardening B7 落地 8 浮层态 OverlaySavers+SavedStateHandle (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
 - [2026-11-11] P4 Prompt 模板库三套：P4 时代 AI 施工规程，P5 后 Dart 源删除即失效 (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
 - [2026-11-11] P5 dogfood 构建隔离：实证 build-apk --dogfood 独立 applicationId+独立 SQLite (src: ai, 2026-12-30 收口对账) (域: native-migration)（人工打勾回收）
+- [2026-12-30] D28 拍板⑥ Consensus ADD_SLOT 重复候选去重闭案：FSM 去重已在（P5 收官 1d01617 随 Day-2 治理落地），补去重回归钉 CollabReplayTest.consensusAddSlotDuplicateSkipped 时抓出真缺陷——signalFromPayload 无 ADD_SLOT 分支落 else 丢 slotId，ADD_SLOT 在 Kotlin 回放管线恒静默无效；补显式分支携带 slotId 修复，arch-guard+全量 test 绿 (src: ai, 2026-12-30 切片施工) (域: native-migration)
+- [2026-12-30] P0 时间基准 DST 跳变+时区骤变两点销项：rules.dst_timezone_defer 清偿——ScheduleDayDstTimezoneTest 八钉（java.time.ZonedDateTime 构造 2026-03-08 春跳/11-01 秋回/上海→UTC 骤变，作息日壁钟语义不变量），arch-guard+全量 test 绿 (src: ai, 2026-12-30 切片施工) (域: native-migration)
+- [2026-12-30] Q11 图片凭证接入拍板：暂缓不接（凭证维持纯文本分享入口），未来立项=独立小切片+深度 1 起步；选型建议留档=ML Kit 中文 bundled，thin/云 OCR 排除，端侧多模态 LLM 远期——fact-user-relay-draft 三处回写+decisions.md misc 节 (src: 用户, 2026-12-30 拍板) (域: misc)

@@ -257,5 +257,7 @@ last-merge: none
 
 ## misc
 
-（misc 兜底节恒为末节——无专属 epic 节的散装拍板/ADR 落此；当前无散装条目，本节为结构占位。）
+- 2026-12-30 Q11 图片凭证接入（fact 草案 §7-Q11）：用户拍板**暂缓不接**——凭证维持纯文本分享入口；未来立项形态=独立小切片、深度 1 起步（ACTION_SEND image/* → 端侧 OCR 取字 → raw 出生走既有挂载 sheet）。选型建议留档=ML Kit Text Recognition v2 中文 bundled（离线零回传、不依赖 Play Services、APK +20–30MB）；thin（GMS 依赖）与云 OCR（违本地优先+无遥测）排除；端侧多模态 LLM 远期随 LiteRT-LM 构型重评。留痕=fact-user-relay-draft.md「图片边界」段 + §7-Q11/§8/§10 表行（本条为散装拍板，misc 兜底节）。
+
+（misc 兜底节恒为末节——无专属 epic 节的散装拍板/ADR 落此。）
 
