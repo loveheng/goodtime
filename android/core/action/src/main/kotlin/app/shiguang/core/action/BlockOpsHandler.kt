@@ -427,8 +427,18 @@ class BlockOpsHandler(private val repo: BridgeRepositoryPort) {
         _requireAiMovable(b)
         val env = envelope()
         val date = cmd.date ?: blockStr(b, "date") ?: ""
-        val start = cmd.startMin ?: blockLong(b, "start_min") ?: 0L
-        val end = cmd.endMin ?: blockLong(b, "end_min") ?: 0L
+        val oldStart = blockLong(b, "start_min") ?: 0L
+        val oldEnd = blockLong(b, "end_min") ?: 0L
+        // move 保时长（2026-12-30 拍板，遗留①闭案）：单端给参按 delta 平移另一端，挪位置不改时长；
+        // resize 保留逐字段 patch（只改给的一端）。双端同给两语义同形。
+        val (start, end) = if (cmd.action == "move" && (cmd.startMin == null) != (cmd.endMin == null)) {
+            val s = cmd.startMin
+            val e = cmd.endMin
+            if (s != null) s to oldEnd + (s - oldStart)
+            else oldStart + ((e ?: 0L) - oldEnd) to (e ?: 0L)
+        } else {
+            (cmd.startMin ?: oldStart) to (cmd.endMin ?: oldEnd)
+        }
         if (cmd.date != null && ScheduleDay.tryParseIsoDate(date) == null) {
             throw ActionException("date 非法：$date", ActionErrorCode.INVALID_REQUEST)
         }
@@ -439,8 +449,8 @@ class BlockOpsHandler(private val repo: BridgeRepositoryPort) {
         checkWalls(date, start.toInt(), end.toInt(), excludeBlockId = blockId)
         val values = buildJsonObject {
             if (cmd.date != null) put("date", cmd.date)
-            if (cmd.startMin != null) put("start_min", cmd.startMin)
-            if (cmd.endMin != null) put("end_min", cmd.endMin)
+            put("start_min", start)
+            put("end_min", end)
         }
         val ok = repo.patchBlock(blockId, values, cmd.expectedVersion)
         if (!ok) {

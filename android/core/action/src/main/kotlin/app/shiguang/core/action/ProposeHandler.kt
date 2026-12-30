@@ -180,13 +180,14 @@ class ProposeHandler(
         val fixedOnDate = resolved.first
         val spillover = resolved.second
 
-        // 和平条款墙（human/pinned 是固定占用；confirmed+ AI 块同等绕行）
+        // 和平条款墙（human/pinned 是固定占用；confirmed+ AI 块同等绕行；
+        // melted/archived 中性终态不占墙——与跨日 move 碰撞检查同口径，melted 无痕）
         val walls = existingBlocks.filter { b ->
             val src = (b["source"] as? JsonPrimitive)?.contentOrNull ?: ""
             val pinned = (b["pinned"] as? JsonPrimitive)?.booleanOrNull ?: false
+            val st = (b["status"] as? JsonPrimitive)?.contentOrNull
             src == "human" || pinned ||
-                ((b["source"] as? JsonPrimitive)?.contentOrNull == "ai" &&
-                    (b["status"] as? JsonPrimitive)?.contentOrNull != "proposed")
+                (src == "ai" && st != "proposed" && st != "melted" && st != "archived")
         }
         val replaceable = existingBlocks.filter { b ->
             (b["source"] as? JsonPrimitive)?.contentOrNull == "ai" &&
