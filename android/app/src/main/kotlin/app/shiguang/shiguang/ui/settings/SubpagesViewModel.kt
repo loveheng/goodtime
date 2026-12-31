@@ -11,7 +11,9 @@ import app.shiguang.core.action.CommandActor
 import app.shiguang.core.action.CommandHandler
 import app.shiguang.core.action.DbWriteQueue
 import app.shiguang.core.action.ScheduleCommand
+import app.shiguang.core.action.LoadScope
 import app.shiguang.core.action.ScheduleQueries
+import app.shiguang.core.action.coalesceRevision
 import app.shiguang.core.action.FixedSlotRef
 import app.shiguang.core.model.ExceptionWindow
 import app.shiguang.core.model.FixedSlot
@@ -65,16 +67,17 @@ class SubpagesViewModel(
 
     init {
         viewModelScope.launch {
-            repo.revision.collectLatest { _ -> reload() }
+            repo.revision.coalesceRevision().collectLatest { _ -> reload() }
         }
     }
 
     private suspend fun reload() {
+        val scope = LoadScope(repo)
         val slots = (repo.listFixedSlots() as? JsonArray)
             ?.filterIsInstance<JsonObject>()?.map { FixedSlot.fromMap(it) } ?: emptyList()
-        val raw = repo.settingsAll().toStringMap()
+        val raw = scope.settingsAll().toStringMap()
         val exceptions = parseExceptions(raw)
-        val settings = ScheduleQueries(repo).getSettings()
+        val settings = ScheduleQueries(repo, scope = scope).getSettings()
         _uiState.value = SubUiState(slots = slots, exceptions = exceptions, settings = settings, loading = false)
     }
 

@@ -3,6 +3,8 @@ package app.shiguang.shiguang.ui.schedule
 import app.shiguang.core.action.NativeSqlRepository
 import app.shiguang.core.model.JdbcSqlStore
 import app.shiguang.core.model.ShiguangSchema
+import app.shiguang.core.model.SqlRow
+import app.shiguang.core.model.SqlStore
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.add
@@ -185,4 +187,92 @@ class ScheduleDayDataTest {
     private fun oldMs(daysAgo: Long): Long = java.time.Instant.parse(
         LocalDate.parse("2026-11-15").minusDays(daysAgo).toString() + "T08:00:00Z",
     ).toEpochMilli()
+
+    // ---- 单次今日装载 SQL 读次数量化钉（perf-read-scope）----
+
+    @Test
+    fun `单次今日装载 读次收敛且行为等价`() = runTest {
+        val store = CountingSqlStore(JdbcSqlStore.inMemory())
+        ShiguangSchema.createAll(store)
+        val repo = NativeSqlRepository(store)
+        repo.settingsSet(buildJsonObject {
+            put("wake_time", 420)
+            put("sleep_time", 1380)
+            put("initialized", true)
+        })
+        val date = "2026-11-15"
+        val planIds = (1..4).map { i ->
+            repo.addPlan(buildJsonObject { put("title", "计划$i") })["id"]!!.jsonPrimitive.content
+        }
+        repeat(6) { i ->
+            repo.addBlock(buildJsonObject {
+                put("date", date)
+                put("start_min", 600 + i * 60)
+                put("end_min", 650 + i * 60)
+                put("status", "confirmed")
+                put("plan_id", planIds[i % planIds.size])
+            })
+        }
+        repo.replaceFixedSlots(JsonArray(listOf(
+            buildJsonObject {
+                put("name", "晨会"); putJsonArray("weekdays") { add(7) }
+                put("start_min", 540); put("end_min", 600)
+            },
+        )))
+        store.reset()
+
+        val data = loadScheduleDay(repo, LocalDate.of(2026, 11, 15), LocalDateTime.of(2026, 11, 15, 12, 0))
+
+        assertEquals(6, data.blocks.size)
+        assertEquals(4, data.plans.size, "4 个关联计划全量装入")
+        assertTrue(data.plans.values.all { it != null }, "批量 plansByIds 不丢计划")
+        assertEquals(1, store.settingsReads, "settingsAll 全表读仅一次")
+        assertEquals(1, store.plansRawReads, "listPlansRaw(false,null) 仅一次")
+        assertEquals(1, store.plansBatchReads, "plans 批量 IN 查询仅一次")
+        assertEquals(1, store.artifactsBatchReads, "artifacts 批量 JOIN 查询仅一次")
+        assertTrue(store.totalReads <= 10, "单次今日装载总读次 ≤10（实际 ${store.totalReads}）")
+    }
+
+    /** 计数型 SqlStore 包装：统计单次装载读次，写透传委托。 */
+    private class CountingSqlStore(private val delegate: JdbcSqlStore) : SqlStore by delegate {
+        var totalReads = 0
+            private set
+        var settingsReads = 0
+            private set
+        var plansRawReads = 0
+            private set
+        var plansBatchReads = 0
+            private set
+        var artifactsBatchReads = 0
+            private set
+
+        fun reset() {
+            totalReads = 0
+            settingsReads = 0
+            plansRawReads = 0
+            plansBatchReads = 0
+            artifactsBatchReads = 0
+        }
+
+        override suspend fun query(
+            table: String,
+            columns: List<String>?,
+            where: String?,
+            args: List<Any?>?,
+            orderBy: String?,
+            limit: Int?,
+        ): List<SqlRow> {
+            totalReads++
+            if (table == "app_settings") settingsReads++
+            if (table == "plans" && where == "archived = 0") plansRawReads++
+            if (table == "plans" && where?.startsWith("id IN") == true) plansBatchReads++
+            return delegate.query(table, columns, where, args, orderBy, limit)
+        }
+
+        override suspend fun rawQuery(sql: String, args: List<Any?>): List<SqlRow> {
+            totalReads++
+            if (sql.contains("b.id IN")) artifactsBatchReads++
+            return delegate.rawQuery(sql, args)
+        }
+    }
 }

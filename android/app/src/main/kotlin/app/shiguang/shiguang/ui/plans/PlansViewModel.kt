@@ -12,6 +12,7 @@ import app.shiguang.core.action.CommandHandler
 import app.shiguang.core.action.DbWriteQueue
 import app.shiguang.core.action.ScheduleCommand
 import app.shiguang.core.action.ScheduleQueries
+import app.shiguang.core.action.coalesceRevision
 import app.shiguang.core.model.Plan
 import app.shiguang.core.model.ScheduleBlock
 import app.shiguang.core.model.ScheduleDay
@@ -77,7 +78,7 @@ class PlansViewModel(
 
     init {
         viewModelScope.launch {
-            repo.revision.collectLatest { _ ->
+            repo.revision.coalesceRevision().collectLatest { _ ->
                 val loaded = withContext(Dispatchers.IO) { load() }
                 _uiState.value = PlansUiState(view = loaded, loading = false)
             }

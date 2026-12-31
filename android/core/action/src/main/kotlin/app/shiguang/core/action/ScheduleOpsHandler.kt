@@ -287,8 +287,9 @@ internal class ScheduleOpsHandler(private val repo: BridgeRepositoryPort) {
         }
         // 例外日（漫游）：fixed 全空（无固定占用墙；Dart suspended 分支镜像）
         val suspended = SettingsKeys.coversException(raw, date)
-        val fixedOnDate = if (suspended) emptyList() else slotsOfJson(repo.fixedSlotsForDate(date)["on_date"])
-        val fixedSpillover = if (suspended) emptyList() else slotsOfJson(repo.fixedSlotsForDate(date)["spillover"])
+        val fixedResolved = if (suspended) null else repo.fixedSlotsForDate(date)
+        val fixedOnDate = fixedResolved?.let { slotsOfJson(it["on_date"]) } ?: emptyList()
+        val fixedSpillover = fixedResolved?.let { slotsOfJson(it["spillover"]) } ?: emptyList()
         val blocks = jsonToBlocks(repo.blocksOnDate(date))
         val occupied = buildList {
             for (b in blocks) {
@@ -306,14 +307,11 @@ internal class ScheduleOpsHandler(private val repo: BridgeRepositoryPort) {
         val budget = available * FILL_RATE_LOW_ENERGY_PERCENT / 100
 
         // 可降档 AI 块（非 pinned、非庆祝、活跃态）；牺牲顺序=开始时间靠后者最先
-        val plans = HashMap<String, JsonObject?>()
         val movable = blocks.filter {
             it.source == ScheduleBlock.SOURCE_AI && !it.pinned && !it.isCelebration &&
                 (it.status == ScheduleBlock.STATUS_PROPOSED || it.status == ScheduleBlock.STATUS_CONFIRMED)
         }.sortedByDescending { it.startMin }
-        for (b in movable) {
-            b.planId?.takeIf { it !in plans }?.let { plans[it] = repo.planById(it) }
-        }
+        val plans = repo.plansByIdMap(movable.mapNotNull { it.planId })
 
         var sparked = 0
         var meltedCount = 0
@@ -393,8 +391,9 @@ internal class ScheduleOpsHandler(private val repo: BridgeRepositoryPort) {
         val sleepAdj = if (sleep <= wake) sleep + 1440 else sleep
         // 例外日（漫游）：fixed 全空——与 reflowDay 同口径
         val suspended = SettingsKeys.coversException(raw, date)
-        val fixedOnDate = if (suspended) emptyList() else slotsOfJson(repo.fixedSlotsForDate(date)["on_date"])
-        val fixedSpillover = if (suspended) emptyList() else slotsOfJson(repo.fixedSlotsForDate(date)["spillover"])
+        val fixedResolved = if (suspended) null else repo.fixedSlotsForDate(date)
+        val fixedOnDate = fixedResolved?.let { slotsOfJson(it["on_date"]) } ?: emptyList()
+        val fixedSpillover = fixedResolved?.let { slotsOfJson(it["spillover"]) } ?: emptyList()
         val blocks = jsonToBlocks(repo.blocksOnDate(date))
         val occupied = buildList {
             for (b in blocks) {
@@ -426,11 +425,8 @@ internal class ScheduleOpsHandler(private val repo: BridgeRepositoryPort) {
         if (!overlap && total <= budget) return null
 
         // 三级阻尼贪心（镜像 reflowDay：牺牲顺序=开始时间靠后者最先）
-        val plans = HashMap<String, JsonObject?>()
         val sorted = movable.sortedByDescending { it.startMin }
-        for (b in sorted) {
-            b.planId?.takeIf { it !in plans }?.let { plans[it] = repo.planById(it) }
-        }
+        val plans = repo.plansByIdMap(sorted.mapNotNull { it.planId })
         val undo = mutableListOf<JsonObject>()
         var sparked = 0
         var meltedCount = 0

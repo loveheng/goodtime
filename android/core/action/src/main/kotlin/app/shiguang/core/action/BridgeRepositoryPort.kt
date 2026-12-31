@@ -139,6 +139,42 @@ interface BridgeRepositoryPort {
      * 混态期已知差异：Dart isolate 写不通知本流（跨运行时无总线，P5 后单写者消失）。
      */
     val revision: StateFlow<Long>
+
+    // ── 批量读面（perf-read-scope：读次收敛，纯读不 bump revision）───────────────
+
+    /**
+     * 按 id 集批量取计划（单次 `WHERE id IN (...)` 替代逐条 [planById]），
+     * 返回形与 [planById] 同——MCP 快照 JSON 数组，顺序不保证。
+     * 缺省实现逐条兜底；原生实现覆写为单查询。
+     */
+    suspend fun plansByIds(ids: List<String>): JsonElement =
+        JsonArray(ids.mapNotNull { planById(it) })
+
+    /**
+     * 批量取块关联凭证（单次 JOIN 替代逐块 [artifactForBlock]），返回
+     * `blockId → 凭证 MCP JSON` 映射；每块最多一枚、语义同 [artifactForBlock]
+     * （非 voided 且 created_at 最新），无凭证的块不入表。
+     * 缺省实现逐条兜底；原生实现覆写为单查询。
+     */
+    suspend fun artifactsByBlockIds(blockIds: List<String>): JsonObject =
+        buildJsonObject {
+            for (bid in blockIds) artifactForBlock(bid)?.let { put(bid, it) }
+        }
+}
+
+/**
+ * 批量按 id 取计划并建 `id → MCP 快照` 映射（perf-read-scope 分片3：读面 N+1 收敛共用）。
+ * 空集返回空 map；缺失 id 不入表（调用方 `map[id]` 得 null，与逐条 planById 等价）。
+ */
+suspend fun BridgeRepositoryPort.plansByIdMap(ids: Collection<String>): Map<String, JsonObject> {
+    if (ids.isEmpty()) return emptyMap()
+    val arr = (plansByIds(ids.distinct()) as? JsonArray)?.mapNotNull { it as? JsonObject } ?: return emptyMap()
+    val out = HashMap<String, JsonObject>(arr.size)
+    for (p in arr) {
+        val id = (p["id"] as? JsonPrimitive)?.contentOrNull ?: continue
+        out[id] = p
+    }
+    return out
 }
 
 /**

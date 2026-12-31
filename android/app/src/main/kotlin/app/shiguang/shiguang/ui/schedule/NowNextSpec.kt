@@ -2,6 +2,7 @@ package app.shiguang.shiguang.ui.schedule
 
 import app.shiguang.core.action.BridgeRepositoryPort
 import app.shiguang.core.action.ScheduleQueries
+import app.shiguang.core.action.plansByIdMap
 import app.shiguang.core.model.ScheduleBlock
 import app.shiguang.core.model.ScheduleDay
 import app.shiguang.shiguang.ui.block.BlockStatus
@@ -91,11 +92,14 @@ suspend fun computeNowNext(repo: BridgeRepositoryPort, now: LocalDateTime): NowN
                 )
     }.map { ScheduleBlock.fromMap(it) }
     val picked = pickNowAndNext(candidates, nowMin)
-    suspend fun labelOf(b: ScheduleBlock?): String? {
+    val labelPlans = repo.plansByIdMap(
+        listOfNotNull(picked.current?.planId, picked.next?.planId).distinct(),
+    )
+    fun labelOf(b: ScheduleBlock?): String? {
         if (b == null) return null
         if (!b.label.isNullOrEmpty()) return b.label
         if (b.planId != null) {
-            val title = b.planId?.let { repo.planById(it) }?.strField("title")
+            val title = labelPlans[b.planId]?.strField("title")
             if (!title.isNullOrEmpty()) return title
         }
         return "(未命名)"

@@ -9,6 +9,7 @@ import app.shiguang.core.action.ActionException
 import app.shiguang.core.action.ActionErrorCode
 import app.shiguang.core.action.ActionPass
 import app.shiguang.core.action.BridgeRepositoryPort
+import app.shiguang.core.action.coalesceRevision
 import app.shiguang.core.action.computeActionPasses
 import app.shiguang.core.action.CommandActor
 import app.shiguang.core.action.factRuleViolations
@@ -134,7 +135,7 @@ class TodayViewModel(
         viewModelScope.launch { time.ticks.collect { _now.value = time.now() } }
         // 刷新面（D16）：revision 或选中日任一变化 → 重载 → StateFlow（单向流首帧即装载）
         viewModelScope.launch {
-            combine(repo.revision, _selectedIso) { _, iso -> iso }.collectLatest { iso ->
+            combine(repo.revision.coalesceRevision(), _selectedIso) { _, iso -> iso }.collectLatest { iso ->
                 _uiState.value = DayUiState(data = null, loading = true)
                 val day = ScheduleDay.tryParseIsoDate(iso) ?: return@collectLatest
                 val projHook = if (_calendarPermission.value == true) calendarProjection else null

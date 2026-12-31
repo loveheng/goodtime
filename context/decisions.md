@@ -255,6 +255,25 @@ last-merge: none
 - 本案的结构性缺口形态是「规范只映射了语义色，没映射表面色」——§1.2 十三项换值全是块渲染语义 token，而页面骨架（卡片/表单/开关/弹层）走的 M3 槽位在深色下面无主。补的不是某个颜色，是「表面」这一整类角色的深色归属。
 - 主题层接线是杠杆点：M3 组件（Card/SegmentedButton/Switch/ListItem/TextField）默认消费 colorScheme 槽位，ShiguangTheme 一处接满 = 全 app 30+ 页面零改动继承——与 ShiguangScaffold「丢失点一次性内建修复，新页面自动继承」同一哲学。
 
+## 读面批量化与装载作用域缓存（perf-read-scope）
+
+### [2026-12-31] 2b/2c 拍板：2b 否决、2c 暂缓（src: 用户「拍板 2b/2c」）
+
+**背景/痛点**：分片1-3 已完结（今日/page 读面批量化、LoadScope 装载作用域缓存、消费端 `coalesceRevision` 80ms 合并、其余读面 N+1 收敛）。剩余 2b/2c 涉及 `revision` 刷新面契约，需拍板是否继续投入。
+
+**可选方案**：
+
+- 2b 发射端合并窗口（在 `NativeSqlRepository` 内合并连续写通知）→ **否决**：与 2a 消费端合并重叠（`StateFlow` 对慢消费者本就 conflate）；破坏 `RepositoryRevisionTest` 逐写 +1 契约与 D16 刷新面语义；若与 2a 并存还叠加发射窗 + 消费端 80ms 双延迟，影响 Gate 即时翻转。
+- 2c `revision` 升级为带变更域标签的事件流（消费端按域过滤重载）→ **暂缓**：需改公共端口与 9 个消费端、2 个实现，并在约 13 处 `repo.transaction` 的泛型 `SqlTxn` 写路径追踪表级域；高频草稿写属 `app_settings`，表级域仍无法排除 Gate/Settings/Subpages/Today/Plans 重载，需再做键级 settings 分类；漏标域会致静默陈旧 UI。分片1-3 后单次重载已收敛到少量查询，当前收益/风险比不匹配。
+- **本拍板 = 2b 否决 + 2c 暂缓**（默认采纳）：保留 2a；将 2c 挂收敛条件，待真机 profile 证据再评估。
+
+**最终决定**：2b 否决；2c 暂缓。收敛条件：真机 profile 证明跨域重载/草稿写重载仍占主耗时，且完成逐 VM×域依赖矩阵与键级 settings 分类设计后，再走 ADR 与 Expand-Contract 重新评估。
+
+**AI 洞察**：
+
+- 写放大在消费端合并已覆盖「同一命令批次连续写」的主要来源；`revision` 的逐写 +1 是测试与 UI 时序依赖的公共契约，发射端合并的边际收益接近零却破坏契约，不值得。
+- 2c 的真问题不是「表级域」而是「settings 表承载了作息/UI/草稿/建言的异质数据」——不先做键级分类，域标签过滤解决不了最频繁的草稿写路径。
+
 ## misc
 
 - 2026-12-30 Q11 图片凭证接入（fact 草案 §7-Q11）：用户拍板**暂缓不接**——凭证维持纯文本分享入口；未来立项形态=独立小切片、深度 1 起步（ACTION_SEND image/* → 端侧 OCR 取字 → raw 出生走既有挂载 sheet）。选型建议留档=ML Kit Text Recognition v2 中文 bundled（离线零回传、不依赖 Play Services、APK +20–30MB）；thin（GMS 依赖）与云 OCR（违本地优先+无遥测）排除；端侧多模态 LLM 远期随 LiteRT-LM 构型重评。留痕=fact-user-relay-draft.md「图片边界」段 + §7-Q11/§8/§10 表行（本条为散装拍板，misc 兜底节）。

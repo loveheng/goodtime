@@ -12,6 +12,7 @@ import app.shiguang.core.action.CommandHandler
 import app.shiguang.core.action.DbWriteQueue
 import app.shiguang.core.action.ScheduleCommand
 import app.shiguang.core.action.ScheduleQueries
+import app.shiguang.core.action.coalesceRevision
 import app.shiguang.core.model.SettingsKeys
 import app.shiguang.shiguang.ShiguangApplication
 import app.shiguang.shiguang.service.McpController
@@ -92,7 +93,7 @@ class SettingsViewModel(
         // ——bus 无总线（测试 null）时仅 revision 驱动（combine 需双流首帧，空 SharedFlow
         // 恒挂起会饿死装载，故用并行 collect 而非 combine）。
         viewModelScope.launch {
-            repo.revision.collectLatest { _ -> reload() }
+            repo.revision.coalesceRevision().collectLatest { _ -> reload() }
         }
         suggestionBus?.let { bus ->
             viewModelScope.launch {

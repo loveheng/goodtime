@@ -60,6 +60,7 @@ class PlansViewModelTest {
 
     @After
     fun tearDown() {
+        mainDispatcher.scheduler.advanceUntilIdle() // 排空 coalesceRevision 待发 timer，避免 resetMain 并发访问
         Dispatchers.resetMain()
     }
 

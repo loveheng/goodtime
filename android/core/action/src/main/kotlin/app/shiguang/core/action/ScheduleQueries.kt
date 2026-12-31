@@ -37,9 +37,37 @@ class ScheduleQueries(
     private val repo: BridgeRepositoryPort,
     /** 日历投影 hook（#3 切片 3：纯内存 human+pinned 阻隔块，get_schedule 搭载；null=无投影）。 */
     private val calendarProjection: (suspend (date: String) -> List<JsonObject>)? = null,
+    /** 单次装载作用域读缓存（perf-read-scope；null=逐次直读 repo，兼容既有调用点）。 */
+    private val scope: LoadScope? = null,
 ) {
 
     private val json = Json { encodeDefaults = false }
+
+    /** 设置读面：装载作用域内复用同一快照，消除多派生查询重复全表读。 */
+    private suspend fun readSettings(): JsonObject = scope?.settingsAll() ?: repo.settingsAll()
+
+    /** 未归档清单行级直读：装载作用域内复用同一快照（digest 三查询同形）。 */
+    private suspend fun readPlansRaw(): JsonElement =
+        scope?.listPlansRaw(false, null) ?: repo.listPlansRaw(false, null)
+
+    /** 批量取计划并沿 parent_id 上溯至多 [depth] 级（单级一次 IN 查询；背景继承链 ≤3 级）。 */
+    private suspend fun plansWithAncestors(ids: Collection<String>, depth: Int = 3): Map<String, JsonObject> {
+        val out = HashMap<String, JsonObject>()
+        var frontier = ids.filter { it.isNotBlank() }.distinct()
+        var level = 0
+        while (frontier.isNotEmpty() && level <= depth) {
+            val batch = repo.plansByIdMap(frontier)
+            val next = LinkedHashSet<String>()
+            for ((id, p) in batch) {
+                out[id] = p
+                val parentId = (p["parent_id"] as? JsonPrimitive)?.contentOrNull ?: continue
+                if (parentId.isNotBlank() && parentId !in out) next.add(parentId)
+            }
+            frontier = next.toList()
+            level++
+        }
+        return out
+    }
 
     private fun JsonObject.toStringMap(): Map<String, String> =
         keys.associateWith { k -> (this[k] as? JsonPrimitive)?.contentOrNull ?: "" }
@@ -70,7 +98,7 @@ class ScheduleQueries(
     // ---- getSettings（§6 设置读面）------------------------------------------------
 
     suspend fun getSettings(): JsonObject {
-        val raw = repo.settingsAll().toStringMap()
+        val raw = readSettings().toStringMap()
         val exceptionsRaw = raw["exceptions"]
         return buildJsonObject {
             put("initialized", raw.containsKey("wake_time") && raw.containsKey("sleep_time"))
@@ -100,7 +128,7 @@ class ScheduleQueries(
     )
 
     suspend fun getHistory(now: String? = null, days: Int = 14): JsonObject {
-        val raw = repo.settingsAll().toStringMap()
+        val raw = readSettings().toStringMap()
         val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
         val sleep = SettingsKeys.intOf(raw, SettingsKeys.SLEEP_TIME) ?: SettingsKeys.DEFAULT_SLEEP
         val sleepAdj = if (sleep <= wake) sleep + 1440 else sleep
@@ -112,8 +140,7 @@ class ScheduleQueries(
         ) as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
         val planIds = LinkedHashSet<String>()
         for (b in all) (b["plan_id"] as? JsonPrimitive)?.contentOrNull?.let { planIds.add(it) }
-        val plans = HashMap<String, JsonObject?>()
-        for (id in planIds) plans[id] = repo.planById(id)
+        val plans = repo.plansByIdMap(planIds)
 
         fun urgent(p: JsonObject?): Boolean {
             val d = (p?.get("deadline") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
@@ -299,7 +326,7 @@ class ScheduleQueries(
     // ---- getSchedule（§6 读面核心：今天+明天，days ≤3 钳制；按作息日取「今天」）--------
 
     suspend fun getSchedule(now: String? = null, days: Int = 2): JsonObject {
-        val raw = repo.settingsAll().toStringMap()
+        val raw = readSettings().toStringMap()
         val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
         val sleep = SettingsKeys.intOf(raw, SettingsKeys.SLEEP_TIME) ?: SettingsKeys.DEFAULT_SLEEP
         val sleepAdj = if (sleep <= wake) sleep + 1440 else sleep
@@ -310,25 +337,25 @@ class ScheduleQueries(
         // 凭证摘要搭载（fact 草案 §1.6：窗口对齐实际返回视窗，state 白名单 structured）
         val structuredFacts = (repo.artifactsByState(Artifact.STATE_STRUCTURED) as? JsonArray)
             ?.mapNotNull { it as? JsonObject } ?: emptyList()
-        val factPlanTitles = HashMap<String, String>()
-        for (f in structuredFacts) {
-            val pid = (f["plan_id"] as? JsonPrimitive)?.contentOrNull ?: continue
-            if (!factPlanTitles.containsKey(pid)) {
-                factPlanTitles[pid] = repo.planById(pid)
-                    ?.get("title")?.let { t -> (t as? JsonPrimitive)?.contentOrNull }
-                    ?: "未知计划"
-            }
-        }
         // 分区背景装配底表：全量一次取行本地过滤（纯读，与逐 scope 查询结果等价）
         val allBackgrounds = (repo.listBackgrounds() as? JsonArray)
             ?.mapNotNull { it as? JsonObject } ?: emptyList()
 
-        val out = mutableListOf<JsonObject>()
-        for (i in 0 until n) {
-            val date = today.plusDays(i.toLong())
-            val iso = ScheduleDay.isoDate(date)
-            val dbBlocks = (repo.blocksOnDate(iso) as? JsonArray)
-                ?.mapNotNull { it as? JsonObject } ?: emptyList()
+        val isos = (0 until n).map { ScheduleDay.isoDate(today.plusDays(it.toLong())) }
+        // 视窗块单查询（替代逐日 blocksOnDate；blocksInRange 已按 date,start_min 排序）
+        val rangeBlocks = (repo.blocksInRange(isos.first(), isos.last()) as? JsonArray)
+            ?.mapNotNull { it as? JsonObject } ?: emptyList()
+        val blocksByDate = rangeBlocks.groupBy { (it["date"] as? JsonPrimitive)?.contentOrNull ?: "" }
+        // 固定占用全表单读（替代逐日 fixedSlotsForDate 多次全表读）
+        val allFixedSlots = (repo.listFixedSlots() as? JsonArray)
+            ?.mapNotNull { it as? JsonObject }?.map { FixedSlot.fromMap(it) } ?: emptyList()
+
+        // 第一遍：组装各日块与计划 id 集合（块含日历投影；计划一次批量取含 ≤3 级祖先）
+        val dayBlocks = ArrayList<List<JsonObject>>(n)
+        val dayPlanIds = ArrayList<LinkedHashSet<String>>(n)
+        val allPlanIds = LinkedHashSet<String>()
+        for (iso in isos) {
+            val dbBlocks = blocksByDate[iso] ?: emptyList()
             // 日历投影并入（#3 §4/§1.6：_meta.calendar_projection 标记供 UI 灰底渲染识别；
             // source=human 自动纳水位线 occupied 墙——AI 视同硬墙占用，先读后排不盲猜）
             val blocks = dbBlocks + (calendarProjection?.invoke(iso)?.map { b ->
@@ -337,6 +364,32 @@ class ScheduleQueries(
                     put("_meta", buildJsonObject { put("calendar_projection", true) })
                 }
             } ?: emptyList())
+            val planIds = LinkedHashSet<String>()
+            for (b in blocks) (b["plan_id"] as? JsonPrimitive)?.contentOrNull?.let { planIds.add(it) }
+            dayBlocks.add(blocks)
+            dayPlanIds.add(planIds)
+            allPlanIds.addAll(planIds)
+        }
+        for (f in structuredFacts) {
+            (f["plan_id"] as? JsonPrimitive)?.contentOrNull?.let { allPlanIds.add(it) }
+        }
+        val plans = plansWithAncestors(allPlanIds)
+
+        val factPlanTitles = HashMap<String, String>()
+        for (f in structuredFacts) {
+            val pid = (f["plan_id"] as? JsonPrimitive)?.contentOrNull ?: continue
+            if (!factPlanTitles.containsKey(pid)) {
+                factPlanTitles[pid] = plans[pid]
+                    ?.get("title")?.let { t -> (t as? JsonPrimitive)?.contentOrNull }
+                    ?: "未知计划"
+            }
+        }
+
+        val out = mutableListOf<JsonObject>()
+        for (i in 0 until n) {
+            val iso = isos[i]
+            val blocks = dayBlocks[i]
+            val planIds = dayPlanIds[i]
             val exception = exceptions.filter { it.covers(iso) }.map { it.label ?: "假期与出行" }
             val suspended = exception.isNotEmpty()
             val resolvedOnDate: List<FixedSlot>
@@ -345,14 +398,10 @@ class ScheduleQueries(
                 resolvedOnDate = emptyList()
                 resolvedSpillover = emptyList()
             } else {
-                val r = repo.fixedSlotsForDate(iso)
-                resolvedOnDate = slotsOfJson(r["on_date"])
-                resolvedSpillover = slotsOfJson(r["spillover"])
+                val (onDate, spillover) = FixedSlot.resolveForDate(allFixedSlots, iso)
+                resolvedOnDate = onDate
+                resolvedSpillover = spillover
             }
-            val planIds = LinkedHashSet<String>()
-            for (b in blocks) (b["plan_id"] as? JsonPrimitive)?.contentOrNull?.let { planIds.add(it) }
-            val plans = HashMap<String, JsonObject?>()
-            for (id in planIds) plans[id] = repo.planById(id)
 
             // 水位线：空闲 = 作息窗 − 固定占用（旅行挂起日为 0）− human/pinned 墙
             val occupied = mutableListOf<Pair<Int, Int>>()
@@ -421,11 +470,11 @@ class ScheduleQueries(
         return applicable.contains(iso)
     }
 
-    private suspend fun dayBackgroundPayload(
+    private fun dayBackgroundPayload(
         all: List<JsonObject>,
         iso: String,
         planIds: Set<String>,
-        plans: Map<String, JsonObject?>,
+        plans: Map<String, JsonObject>,
     ): JsonObject {
         val globals = all
             .filter {
@@ -463,7 +512,7 @@ class ScheduleQueries(
                 }
                 if (depth >= 3) break
                 val parentId = (cur["parent_id"] as? JsonPrimitive)?.contentOrNull ?: break
-                val parent = repo.planById(parentId) ?: break
+                val parent = plans[parentId] ?: break
                 cur = parent
                 depth++
             }
@@ -610,7 +659,7 @@ class ScheduleQueries(
      * ⚠ wake 缺省 ??0（与 Housekeeper.dailyCut 的 ??420 缺省差逐字保留）。
      */
     suspend fun isBreakdown(now: LocalDateTime? = null): Boolean {
-        val raw = repo.settingsAll().toStringMap()
+        val raw = readSettings().toStringMap()
         val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
         val today = ScheduleDay.scheduleDayOf(now ?: LocalClock.now(), wake)
         val history = repo.blocksInRange(
@@ -647,10 +696,10 @@ class ScheduleQueries(
      * 仅显式整理翻出——本查询只分列，冷藏池翻出面属显式整理入口，B11 后续切片）。
      */
     suspend fun orphanDigest(now: LocalDateTime? = null): List<Plan> {
-        val raw = repo.settingsAll().toStringMap()
+        val raw = readSettings().toStringMap()
         val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
         val today = ScheduleDay.scheduleDayOf(now ?: LocalClock.now(), wake)
-        val plans = (repo.listPlansRaw(includeArchived = false) as? JsonArray)
+        val plans = (readPlansRaw() as? JsonArray)
             ?.mapNotNull { it as? JsonObject } ?: emptyList()
         // 域间互斥面：有子树（悬空域）或有未答项（需澄清域）的计划不混判孤儿
         val parentIds = plans.mapNotNull { p ->
@@ -714,12 +763,12 @@ class ScheduleQueries(
      * 返回 = 悬空根计划列表（子计划自身不重复列，断流警报挂根粒度——§3「父计划」措辞）。
      */
     suspend fun danglingPlans(now: LocalDateTime? = null): List<Plan> {
-        val raw = repo.settingsAll().toStringMap()
+        val raw = readSettings().toStringMap()
         val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
         val today = ScheduleDay.scheduleDayOf(now ?: LocalClock.now(), wake)
         val todayIso = ScheduleDay.isoDate(today)
         // 全部未归档计划（含父子——悬空域按根计划判，遍历走 parent_id 组树）
-        val allPlans = (repo.listPlansRaw(includeArchived = false) as? JsonArray)
+        val allPlans = (readPlansRaw() as? JsonArray)
             ?.mapNotNull { it as? JsonObject } ?: emptyList()
         val byId = LinkedHashMap<String, Plan>()
         val childrenOf = HashMap<String, MutableList<String>>()
@@ -789,10 +838,10 @@ class ScheduleQueries(
      * 返回 = 需澄清计划列表（含理由串，UI digest 区直接消费）。
      */
     suspend fun needsClarification(now: LocalDateTime? = null): List<Pair<Plan, String>> {
-        val raw = repo.settingsAll().toStringMap()
+        val raw = readSettings().toStringMap()
         val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
         val today = ScheduleDay.scheduleDayOf(now ?: LocalClock.now(), wake)
-        val plans = (repo.listPlansRaw(includeArchived = false) as? JsonArray)
+        val plans = (readPlansRaw() as? JsonArray)
             ?.mapNotNull { it as? JsonObject } ?: emptyList()
         val out = mutableListOf<Pair<Plan, String>>()
         for (p in plans) {
@@ -841,7 +890,7 @@ class ScheduleQueries(
         val blocks = (repo.blocksInRange(
             ScheduleDay.isoDate(first), ScheduleDay.isoDate(last),
         ) as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
-        val raw = repo.settingsAll().toStringMap()
+        val raw = readSettings().toStringMap()
         val exceptions = parseExceptions(raw)
         val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
         val todayIso = ScheduleDay.isoDate(ScheduleDay.scheduleDayOf(now ?: LocalClock.now(), wake))
@@ -889,31 +938,31 @@ class ScheduleQueries(
         val blocks = (repo.blocksInRange(
             ScheduleDay.isoDate(monday), ScheduleDay.isoDate(monday.plusDays(6)),
         ) as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
-        val raw = repo.settingsAll().toStringMap()
+        val raw = readSettings().toStringMap()
         val wake = SettingsKeys.intOf(raw, SettingsKeys.WAKE_TIME) ?: SettingsKeys.DEFAULT_WAKE
         val sleep = SettingsKeys.intOf(raw, SettingsKeys.SLEEP_TIME) ?: SettingsKeys.DEFAULT_SLEEP
         val sleepAdj = if (sleep <= wake) sleep + 1440 else sleep
         val exceptions = parseExceptions(raw)
         val weekdayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
+        // 周计划批量一次（替代逐日逐计划 planById）；固定占用全表单读（替代逐日 fixedSlotsForDate）
+        val planIds = LinkedHashSet<String>()
+        for (b in blocks) (b["plan_id"] as? JsonPrimitive)?.contentOrNull?.let { planIds.add(it) }
+        val plans = repo.plansByIdMap(planIds)
+        val allFixedSlots = (repo.listFixedSlots() as? JsonArray)
+            ?.mapNotNull { it as? JsonObject }?.map { FixedSlot.fromMap(it) } ?: emptyList()
         val days = mutableListOf<JsonObject>()
         for (i in 0..6) {
             val d = monday.plusDays(i.toLong())
             val iso = ScheduleDay.isoDate(d)
             val dayBlocks = blocks.filter { blockDate(it) == iso }
-            val planIds = LinkedHashSet<String>()
-            for (b in dayBlocks) {
-                (b["plan_id"] as? JsonPrimitive)?.contentOrNull?.let { planIds.add(it) }
-            }
-            val plans = HashMap<String, JsonObject?>()
-            for (id in planIds) plans[id] = repo.planById(id)
-            val fixed = repo.fixedSlotsForDate(iso)
+            val (onDate, spillover) = FixedSlot.resolveForDate(allFixedSlots, iso)
             days.add(buildJsonObject {
                 put("date", iso)
                 put("weekday", weekdayLabels[i])
                 put("exception", exceptionLabelOf(exceptions, iso)?.let { JsonPrimitive(it) } ?: JsonNull)
                 put("blocks", JsonArray(dayBlocks.map { blockWithEffectiveLabel(it, plans) }))
-                put("fixed_on_date", fixed["on_date"] ?: JsonArray(emptyList()))
-                put("fixed_spillover", fixed["spillover"] ?: JsonArray(emptyList()))
+                put("fixed_on_date", JsonArray(onDate.map { it.toMcpJson() }))
+                put("fixed_spillover", JsonArray(spillover.map { it.toMcpJson() }))
             })
         }
         return buildJsonObject {

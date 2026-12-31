@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.time.LocalDate
 
 /** FixedSlot 实体（lib/models/fixed_slot.dart 的 Kotlin 等价）。 */
 data class FixedSlot(
@@ -36,6 +37,18 @@ data class FixedSlot(
                 .mapNotNull { it.trim().toIntOrNull() }
             is JsonArray -> raw.map { it.jsonPrimitive.longOrNull?.toInt() ?: 0 }
             else -> emptyList()
+        }
+
+        /** 当日固定占用解析（on_date=当日 weekday 命中；spillover=跨午夜且前日 weekday 命中）。 */
+        fun resolveForDate(slots: List<FixedSlot>, date: String): Pair<List<FixedSlot>, List<FixedSlot>> {
+            val d = LocalDate.parse(date)
+            val prev = d.minusDays(1)
+            val onDate = slots.filter { it.weekdays.contains(d.dayOfWeek.value) }
+            val spillover = slots.filter {
+                ScheduleDay.crossesMidnight(it.startMin, it.endMin) &&
+                    it.weekdays.contains(prev.dayOfWeek.value)
+            }
+            return onDate to spillover
         }
 
         fun encode(items: List<FixedSlot>): JsonArray =

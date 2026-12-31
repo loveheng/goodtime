@@ -1,6 +1,7 @@
 package app.shiguang.shiguang.ui.schedule
 
 import app.shiguang.core.action.BridgeRepositoryPort
+import app.shiguang.core.action.LoadScope
 import app.shiguang.core.action.ScheduleQueries
 import app.shiguang.core.model.FixedSlot
 import app.shiguang.core.model.Plan
@@ -96,7 +97,8 @@ suspend fun loadScheduleDay(
     /** 日历投影 hook（#3 切片 4：纯内存 human+pinned 阻隔块并入今日 blocks；null=无投影）。 */
     calendarProjection: (suspend (date: String) -> List<JsonObject>)? = null,
 ): ScheduleDayData {
-    val queries = ScheduleQueries(repo)
+    val scope = LoadScope(repo)
+    val queries = ScheduleQueries(repo, scope = scope)
     val settings = queries.getSettings()
     val wake = settings.intOf("wake_time") ?: 420
     val sleep = settings.intOf("sleep_time") ?: 1380
@@ -123,12 +125,21 @@ suspend fun loadScheduleDay(
         .mapNotNull { it as? JsonObject }.map { FixedSlot.fromMap(it) }
     val planIds = LinkedHashSet<String>()
     for (b in blocks + leftovers) b.planId?.let { planIds.add(it) }
+    // 批量读面（perf-read-scope）：单条 IN 查询替代逐条 planById，保持 planIds 键序
+    val planRowsById = LinkedHashMap<String, JsonObject>()
+    for (p in (repo.plansByIds(planIds.toList()) as? JsonArray).orEmpty()) {
+        val o = p as? JsonObject ?: continue
+        val id = o.strOf("id") ?: continue
+        planRowsById[id] = o
+    }
     val plans = LinkedHashMap<String, Plan?>()
-    for (id in planIds) plans[id] = repo.planById(id)?.let { Plan.fromMap(it) }
+    for (id in planIds) plans[id] = planRowsById[id]?.let { Plan.fromMap(it) }
     // 关联凭证（§2.1 入口 2）：blockId → artifact 映射（最多一枚/块），🎫 微标与通关卡同源
+    // 批量读面（perf-read-scope）：单条 JOIN 替代逐块 artifactForBlock，顺序随 blocks
+    val artifactRows = repo.artifactsByBlockIds(blocks.mapNotNull { it.id })
     val artifactsByBlock = LinkedHashMap<String, JsonObject>()
     for (b in blocks) {
-        b.id?.let { repo.artifactForBlock(it)?.let { a -> artifactsByBlock[it] = a } }
+        b.id?.let { bid -> (artifactRows[bid] as? JsonObject)?.let { artifactsByBlock[bid] = it } }
     }
     val cleanSlate = if ((settings["initialized"] as? JsonPrimitive)?.booleanOrNull == true) {
         queries.isBreakdown(now)

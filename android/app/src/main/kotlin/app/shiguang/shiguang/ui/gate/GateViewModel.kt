@@ -10,6 +10,7 @@ import app.shiguang.core.action.CommandActor
 import app.shiguang.core.action.CommandHandler
 import app.shiguang.core.action.ScheduleCommand
 import app.shiguang.core.action.ScheduleQueries
+import app.shiguang.core.action.coalesceRevision
 import app.shiguang.core.model.Artifact
 import app.shiguang.shiguang.ShiguangApplication
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +52,7 @@ class GateViewModel(
 
     init {
         viewModelScope.launch {
-            repo.revision.collectLatest { _ -> reload() }
+            repo.revision.coalesceRevision().collectLatest { _ -> reload() }
         }
     }
 

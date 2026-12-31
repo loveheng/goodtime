@@ -12,6 +12,7 @@ import app.shiguang.core.action.CommandActor
 import app.shiguang.core.action.CommandHandler
 import app.shiguang.core.action.DbWriteQueue
 import app.shiguang.core.action.ScheduleCommand
+import app.shiguang.core.action.coalesceRevision
 import app.shiguang.core.model.Artifact
 import app.shiguang.core.model.Plan
 import app.shiguang.shiguang.ShiguangApplication
@@ -39,8 +40,8 @@ class FactSheetsViewModel(
 
     private val handler = CommandHandler(repo)
 
-    /** 变更刷新面透传（面板 revision 驱动重载——K8 面 composable 零 repo 触达）。 */
-    val revision: kotlinx.coroutines.flow.StateFlow<Long> = repo.revision
+    /** 变更刷新面透传（面板 revision 驱动重载——K8 面 composable 零 repo 触达；静默合并降写放大）。 */
+    val revision: kotlinx.coroutines.flow.Flow<Long> = repo.revision.coalesceRevision()
 
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<UiEvent> = _events

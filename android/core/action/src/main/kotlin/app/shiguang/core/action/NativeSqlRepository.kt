@@ -24,7 +24,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.time.LocalDate
 
 /**
  * P2 写事务单线程写队列（§10 决定 5：写=专用单线程分发器）。镜像 Dart
@@ -110,6 +109,14 @@ class NativeSqlRepository(private val store: SqlStore) : BridgeRepositoryPort {
     override suspend fun planById(id: String): JsonObject? {
         val rows = store.query("plans", where = "id = ?", args = listOf(id), limit = 1)
         return rows.firstOrNull()?.let { Plan.fromMap(rowToJson(it)).toMcpJson() }
+    }
+
+    /** 批量按 id 取计划（perf-read-scope）：单条 IN 查询替代逐条 planById，纯读不 bump。 */
+    override suspend fun plansByIds(ids: List<String>): JsonElement {
+        if (ids.isEmpty()) return JsonArray(emptyList())
+        val marks = List(ids.size) { "?" }.joinToString(", ")
+        val rows = store.query("plans", where = "id IN ($marks)", args = ids)
+        return JsonArray(rows.map { Plan.fromMap(rowToJson(it)).toMcpJson() })
     }
 
     override suspend fun listPlans(includeArchived: Boolean, parentId: String?): JsonElement {
@@ -266,6 +273,28 @@ class NativeSqlRepository(private val store: SqlStore) : BridgeRepositoryPort {
         return rows.firstOrNull()?.let { artifactFrom(it) }
     }
 
+    /**
+     * 批量取块关联凭证（perf-read-scope）：单条 JOIN 替代逐块 artifactForBlock。
+     * 块侧 artifact_id 单列外键，每块最多命中一枚非 voided 凭证；按块去重仅保留
+     * created_at DESC 首笔，等价逐块 LIMIT 1；纯读不 bump。
+     */
+    override suspend fun artifactsByBlockIds(blockIds: List<String>): JsonObject {
+        if (blockIds.isEmpty()) return JsonObject(emptyMap())
+        val marks = List(blockIds.size) { "?" }.joinToString(", ")
+        val rows = store.rawQuery(
+            "SELECT b.id AS block_id, a.* FROM artifacts a JOIN schedule_blocks b " +
+                "ON b.artifact_id = a.id WHERE b.id IN ($marks) AND a.state != ? " +
+                "ORDER BY a.created_at DESC",
+            blockIds + listOf("voided"),
+        )
+        val byBlock = LinkedHashMap<String, JsonObject>()
+        for (row in rows) {
+            val bid = row["block_id"] as? String ?: continue
+            if (bid !in byBlock) byBlock[bid] = artifactFrom(row)
+        }
+        return JsonObject(byBlock)
+    }
+
     private fun artifactFrom(row: SqlRow): JsonObject =
         app.shiguang.core.model.Artifact.fromMap(rowToJson(row)).toMcpJson()
 
@@ -363,13 +392,7 @@ class NativeSqlRepository(private val store: SqlStore) : BridgeRepositoryPort {
     }
 
     override suspend fun fixedSlotsForDate(date: String): JsonObject {
-        val slots = allFixedSlots()
-        val d = LocalDate.parse(date)
-        val prev = d.minusDays(1)
-        val onDate = slots.filter { it.weekdays.contains(d.dayOfWeek.value) }
-        val spillover = slots.filter {
-            ScheduleDay.crossesMidnight(it.startMin, it.endMin) && it.weekdays.contains(prev.dayOfWeek.value)
-        }
+        val (onDate, spillover) = FixedSlot.resolveForDate(allFixedSlots(), date)
         return buildJsonObject {
             put("on_date", JsonArray(onDate.map { it.toMcpJson() }))
             put("spillover", JsonArray(spillover.map { it.toMcpJson() }))
