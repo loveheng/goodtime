@@ -17,4 +17,4 @@ last-merge: 2026-12-30
 - 模拟器实测两真发现：①NativeToolFace.call 漏 upsert_plan_note 分发——已修；②MCP 回环中文体写 10s SO_TIMEOUT 掐断——根因=readBody 按字符数读字节长度的体，改逐字节读头+按字节读满，回归钉 multiByteUtf8BodyRoundTrips；模拟器复验中文体 0.23s 落库全链通。
 
 ## 断点
-- [断点] 下一步：恢复链路真机批（换机全链演练 + SPK 空占位 UNCERTAIN 清证 + misc 三观察项同批）；模拟器面全部收官待 git 提交
+- [断点] 下一步：真机批（换机全链演练 + SPK 空占位 UNCERTAIN 清证 + misc 三观察项同批）；模拟器面已收官并提交 e220d60
